@@ -328,6 +328,19 @@ export const TIME_RANGES: Readonly<
   "2+ hours": { min: 120, max: null, label: "2+ hours" },
 };
 
+/**
+ * Recommend's minimum-rating filter: a hard filter on the movie's TMDB
+ * audience rating (vote_average, the gold "8.1/10" on every card). A movie
+ * with no audience rating never passes once a minimum is chosen.
+ */
+export const MIN_RATINGS = ["6+", "7+", "8+"] as const;
+export type MinRating = (typeof MIN_RATINGS)[number];
+export const MIN_RATING_THRESHOLDS: Readonly<Record<MinRating, { min: number; label: string }>> = {
+  "6+": { min: 6, label: "Rated 6+" },
+  "7+": { min: 7, label: "Rated 7+" },
+  "8+": { min: 8, label: "Rated 8+" },
+};
+
 /** Genre/keyword hits in one dimension that count as a full match. */
 export const CONTEXT_HITS_FOR_FULL_MATCH = 2;
 /** Subtracted from contextMatch per penalized genre the movie has. */

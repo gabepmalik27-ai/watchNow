@@ -8,6 +8,7 @@ import {
   DISCOVERY_MAX,
   DISCOVERY_MIN,
   EXPERIENCES,
+  MIN_RATINGS,
   MOODS,
   RECOMMEND_MAX_RESULTS,
   RECOMMEND_RESULT_COUNT,
@@ -28,7 +29,7 @@ export async function GET() {
 }
 
 /**
- * POST /api/recommend { mood, experience, time, discovery, count? } → the
+ * POST /api/recommend { mood, experience, time, discovery, minRating?, count? } → the
  * Recommend page's results. count is 10, 20 or 30 (default 10); scoring is
  * deterministic, so a larger count extends the same list.
  */
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
   const count = parseCount(body);
   if (!context || count === null) {
     return badRequest(
-      `Expected { mood: ${MOODS.join("|")}|null, experience: ${EXPERIENCES.join("|")}|null, time: ${TIMES.join("|")}|null, discovery: ${DISCOVERY_MIN}–${DISCOVERY_MAX}, count?: a multiple of ${RECOMMEND_RESULT_COUNT} up to ${RECOMMEND_MAX_RESULTS} }`,
+      `Expected { mood: ${MOODS.join("|")}|null, experience: ${EXPERIENCES.join("|")}|null, time: ${TIMES.join("|")}|null, discovery: ${DISCOVERY_MIN}–${DISCOVERY_MAX}, minRating?: ${MIN_RATINGS.join("|")}|null, count?: a multiple of ${RECOMMEND_RESULT_COUNT} up to ${RECOMMEND_MAX_RESULTS} }`,
     );
   }
   try {
@@ -66,8 +67,11 @@ function parseContext(body: unknown): RecommendContext | null {
   const mood = oneOf(MOODS, input.mood);
   const experience = oneOf(EXPERIENCES, input.experience);
   const time = oneOf(TIMES, input.time);
+  const minRating = oneOf(MIN_RATINGS, input.minRating);
   const discovery = input.discovery;
-  if (mood === undefined || experience === undefined || time === undefined) return null;
+  if (mood === undefined || experience === undefined || time === undefined || minRating === undefined) {
+    return null;
+  }
   if (
     typeof discovery !== "number" ||
     !Number.isFinite(discovery) ||
@@ -76,7 +80,7 @@ function parseContext(body: unknown): RecommendContext | null {
   ) {
     return null;
   }
-  return { mood, experience, time, discovery };
+  return { mood, experience, time, discovery, minRating };
 }
 
 /** count: optional; a multiple of RECOMMEND_RESULT_COUNT up to RECOMMEND_MAX_RESULTS. */

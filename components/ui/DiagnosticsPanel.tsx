@@ -32,6 +32,7 @@ export function DiagnosticsPanel({
   const reasons = [
     d.excludedByUser > 0 ? `${d.excludedByUser} already rated, watched, watchlisted or dismissed` : null,
     d.removedByTimeFilter > 0 ? `${d.removedByTimeFilter} outside the time filter` : null,
+    d.removedByRatingFilter > 0 ? `${d.removedByRatingFilter} below the minimum rating` : null,
     d.removedByDirectorCap > 0 ? `${d.removedByDirectorCap} skipped by the per-director cap` : null,
     d.missingFromCatalog > 0 ? `${d.missingFromCatalog} missing from the catalog` : null,
   ].filter((reason) => reason !== null);

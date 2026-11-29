@@ -111,6 +111,7 @@ For each candidate:
 ### Step 3: Context on the Recommend page
 
 - **Time is a hard filter, not a preference.** "<90" keeps runtime ≤ 90 min, "90–120" keeps 90–120, "2+ hours" keeps ≥ 120. A movie with an unknown runtime is dropped whenever a time is chosen.
+- **Minimum rating is also a hard filter.** "6+", "7+" or "8+" keeps movies whose TMDB audience rating (`vote_average`, the gold "8.1/10" on every card) is at least 6, 7 or 8. It applies after the time filter, so a movie counts toward only one of the two in `?debug=1` ("N below the minimum rating"). Once a minimum is chosen, a movie with no audience rating never passes. It uses the raw TMDB average, not the vote-weighted quality score, so the rule matches the number users see. On the 2000-movie pool it removes about 120 (6+), 920 (7+) and 1,820 (8+). The chosen minimum also appears in the context reason, e.g. "Rated 7+ · Funny".
 - **Mood and Experience** each map to a set of genres and a few TMDB keywords:
 
   | | Genres | Keywords | Penalized genres |
@@ -149,7 +150,7 @@ Every result also carries its full score breakdown. Open Recommend with `?debug=
 
 With `?debug=1`, each result also lists the stated preferences it matches, and the panel above the results shows your average rating (`mu`), how many movies you rated, and a **Stated preferences** table: every matched preference, its `P`, how many of your movies carry the trait, its final affinity and the stated part of it. Entries the catalog didn't recognize are listed below the table.
 
-Every list also carries `diagnostics`: how many results were requested and returned, the pool size, and where the rest went (already rated/watched/watchlisted/dismissed, outside the time filter, skipped by the director cap, missing from the catalog). `?debug=1` on Recommend and on For You shows it, so a short list explains itself.
+Every list also carries `diagnostics`: how many results were requested and returned, the pool size, and where the rest went (already rated/watched/watchlisted/dismissed, outside the time filter, below the minimum rating, skipped by the director cap, missing from the catalog). `?debug=1` on Recommend and on For You shows it, so a short list explains itself.
 
 ### Calibration in detail
 
@@ -247,6 +248,7 @@ The recommended comedies look like the loved ones, not the panned ones. Against 
 | `CALIBRATION_LAMBDA_RECOMMEND` | 0.25 | Lower, because tonight's mood and genre picks should dominate. |
 | `CALIBRATION_SMOOTHING` | 0.1 | 10% of the target is spread evenly over the pool's genres, so no genre is ruled out and small histories are softened. |
 | `CALIBRATION_CANDIDATES` | 100 | Calibration reorders the 100 best-scored candidates (5× a For You list), so it can rebalance without promoting weak matches. |
+| `MIN_RATINGS` / `MIN_RATING_THRESHOLDS` | 6+ / 7+ / 8+ | Three steps cover "skip the duds" (6+ removes about 6% of the pool), "well liked" (7+, about 46%) and "crowd favorites" (8+, about 91%, leaving roughly 180 films). Below 6 would remove almost nothing; above 8 leaves too few for a mood plus a time slot. |
 | `CONTEXT_HITS_FOR_FULL_MATCH` | 2 | Movies carry ~2–4 genres. Requiring 2 hits for a full match means one matching genre counts as "partly fits" and two as "fits". |
 | `CONTEXT_PENALTY_PER_GENRE` | 0.5 | One clashing genre (Relaxing + Horror) cancels half a match; two cancel everything. |
 | `DISCOVERY_MIN/MAX/DEFAULT` | 0 / 100 / 50 | The slider's range; the default is balanced. |
@@ -376,6 +378,7 @@ Interstellar's reputation is +1.46, well above average, so the crowd-gap wording
   - normalization and the Bayesian rating
   - cold-start renormalization
   - the hard runtime filter, context matching and the director cap
+  - the minimum-rating filter (`rating-filter.test.ts`): inclusive thresholds, unrated movies dropped, applied after the time filter with separate counts, and the "Rated 7+" reason
   - explanations
   - determinism: shuffled inputs give an identical output
   - result diagnostics (excluded, time filter, director cap), and a larger limit extending the same list

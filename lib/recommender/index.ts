@@ -14,6 +14,7 @@ import {
 import {
   contextMatch,
   hasContextSelection,
+  passesRatingFilter,
   passesTimeFilter,
   rarityTargetFromDiscovery,
   type RecommendContext,
@@ -60,6 +61,8 @@ export type RankDiagnostics = {
   excludedByUser: number;
   /** Removed by Recommend's hard runtime filter (0 for For You). */
   removedByTimeFilter: number;
+  /** Removed by Recommend's minimum-rating filter, after the time filter (0 for For You). */
+  removedByRatingFilter: number;
   /** Passed over because their director already had MAX_PER_DIRECTOR results. */
   removedByDirectorCap: number;
   /** Scored but dropped because the catalog row was missing (set by the server). */
@@ -268,6 +271,7 @@ export function rankForYou(input: RankInput): RecommendationSet {
       poolSize: input.pool.length,
       excludedByUser: input.pool.length - prep.candidates.length,
       removedByTimeFilter: 0,
+      removedByRatingFilter: 0,
       removedByDirectorCap: top.skippedByDirectorCap,
       missingFromCatalog: 0,
     },
@@ -277,7 +281,7 @@ export function rankForYou(input: RankInput): RecommendationSet {
   };
 }
 
-/** Recommend: hard time filter, context feature, rarity target from Discovery. */
+/** Recommend: hard time and minimum-rating filters, context feature, rarity target from Discovery. */
 export function rankForContext(
   input: RankInput & { context: RecommendContext },
 ): RecommendationSet {
@@ -285,8 +289,9 @@ export function rankForContext(
   const { context } = input;
   const hasContext = hasContextSelection(context);
   const timed = prep.candidates.filter((m) => passesTimeFilter(m.runtime_min, context.time));
+  const rated = timed.filter((m) => passesRatingFilter(m.vote_average, m.vote_count, context.minRating));
   const scored = scoreCandidates({
-    candidates: timed,
+    candidates: rated,
     profile: prep.profile,
     popularityPercentile: prep.popularityPercentile,
     poolMean: prep.poolMean,
@@ -313,6 +318,7 @@ export function rankForContext(
       poolSize: input.pool.length,
       excludedByUser: input.pool.length - prep.candidates.length,
       removedByTimeFilter: prep.candidates.length - timed.length,
+      removedByRatingFilter: timed.length - rated.length,
       removedByDirectorCap: 0,
       missingFromCatalog: 0,
     },

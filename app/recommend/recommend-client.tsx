@@ -25,12 +25,14 @@ import {
   DISCOVERY_MAX,
   DISCOVERY_MIN,
   EXPERIENCES,
+  MIN_RATINGS,
   FEATURES,
   MOODS,
   RECOMMEND_MAX_RESULTS,
   RECOMMEND_RESULT_COUNT,
   TIMES,
   type Experience,
+  type MinRating,
   type Mood,
   type TimeOption,
 } from "@/lib/recommender/constants";
@@ -46,6 +48,11 @@ const TIME_META: Record<TimeOption, ChoiceMeta> = {
   "<90": { emoji: "⚡", title: "Under 90 min", hint: "A quick one" },
   "90–120": { emoji: "🎬", title: "90–120 min", hint: "Standard length" },
   "2+ hours": { emoji: "🍿", title: "2+ hours", hint: "Settle in" },
+};
+const MIN_RATING_META: Record<MinRating, ChoiceMeta> = {
+  "6+": { emoji: "👍", title: "6+ rated", hint: "Skip the duds" },
+  "7+": { emoji: "⭐", title: "7+ rated", hint: "Well liked" },
+  "8+": { emoji: "🏆", title: "8+ rated", hint: "Crowd favorites only" },
 };
 const EXPERIENCE_META: Record<Experience, ChoiceMeta> = {
   Easy: { emoji: "🛋️", title: "Easy", hint: "Switch your brain off" },
@@ -237,6 +244,7 @@ export function RecommendClient({ debug }: RecommendClientProps) {
   const [mood, setMood] = useState<Mood | null>(null);
   const [time, setTime] = useState<TimeOption | null>(null);
   const [experience, setExperience] = useState<Experience | null>(null);
+  const [minRating, setMinRating] = useState<MinRating | null>(null);
   const [discovery, setDiscovery] = useState(DISCOVERY_DEFAULT);
   const [status, setStatus] = useState<Status>({ kind: "incomplete" });
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -254,7 +262,7 @@ export function RecommendClient({ debug }: RecommendClientProps) {
   }, [revealKey]);
 
   async function handleGetRecommendations() {
-    const context: RecommendContext = { mood, experience, time, discovery };
+    const context: RecommendContext = { mood, experience, time, discovery, minRating };
     setStatus({ kind: "loading" });
     try {
       const data = await fetchRecommendations(context, PAGE);
@@ -327,6 +335,7 @@ export function RecommendClient({ debug }: RecommendClientProps) {
     mood ? MOOD_META[mood].title : null,
     time ? TIME_META[time].title : null,
     experience ? EXPERIENCE_META[experience].title : null,
+    minRating ? MIN_RATING_META[minRating].title : null,
   ].filter((x): x is string => x !== null);
   const discoveryText = discoveryLabel(discovery);
 
@@ -359,9 +368,18 @@ export function RecommendClient({ debug }: RecommendClientProps) {
             onChange={setExperience}
           />
 
-          <section aria-labelledby="step-4" className="flex flex-col gap-3">
-            <h2 id="step-4" className="flex items-center gap-3 text-base font-semibold text-text tablet:text-lg">
-              <StepNumber n={4} done={discovery !== DISCOVERY_DEFAULT} />
+          <Step
+            step={4}
+            question="How well-reviewed?"
+            options={MIN_RATINGS}
+            meta={MIN_RATING_META}
+            value={minRating}
+            onChange={setMinRating}
+          />
+
+          <section aria-labelledby="step-5" className="flex flex-col gap-3">
+            <h2 id="step-5" className="flex items-center gap-3 text-base font-semibold text-text tablet:text-lg">
+              <StepNumber n={5} done={discovery !== DISCOVERY_DEFAULT} />
               Safe pick or surprise me?
             </h2>
             <div className="flex max-w-2xl flex-col gap-2 rounded-2xl border border-border bg-panel p-4 tablet:p-6">
@@ -432,8 +450,8 @@ export function RecommendClient({ debug }: RecommendClientProps) {
           />
         ) : !featured ? (
           <EmptyState
-            title="Nothing fits that time slot"
-            description="No unwatched movies match those filters. Try a different time or clear a filter."
+            title="Nothing matches those filters"
+            description="No unwatched movies fit that time and rating. Try a lower minimum rating, a different time, or clear a filter."
           />
         ) : (
           <section className="flex flex-col gap-6" aria-labelledby="results-heading">
