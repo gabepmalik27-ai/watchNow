@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { FeaturedPick } from "@/components/movie/FeaturedPick";
 import { MovieDetailButton } from "@/components/movie/MovieDetailButton";
 import { MovieRow } from "@/components/movie/MovieRow";
 import { RecommendationCard } from "@/components/movie/RecommendationCard";
@@ -12,15 +13,18 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Panel } from "@/components/ui/Panel";
 import { PersonalizePrompt } from "@/components/ui/PersonalizePrompt";
 import { RatingControl } from "@/components/ui/RatingControl";
-import { StatCard } from "@/components/ui/StatCard";
+import { StatCard, StatIcon } from "@/components/ui/StatCard";
 import { Tabs, type TabItem } from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth";
-import { formatAudienceRating, formatUserRating, ratingTendency } from "@/lib/rating-scale";
+import { genresByWatchCount, topGenresByRating } from "@/lib/profile-stats";
+import { RATING_MAX, formatAudienceRating, formatUserRating, ratingTendency } from "@/lib/rating-scale";
 import type { RecommendationResponse, RecommendedMovie } from "@/lib/recommender";
+import { tasteSummary } from "@/lib/taste-summary";
 import { useMoviesByIds } from "@/lib/use-movies-by-ids";
 import { useUserState } from "@/lib/user-state";
 import type { UserMovie } from "@/types/movie";
 import { ForYouCharts } from "./for-you-charts";
+import { ForYouHeader } from "./for-you-header";
 
 const TABS: TabItem[] = [
   { id: "overview", label: "Overview" },
@@ -119,50 +123,88 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
     return text ? [{ id: userMovie.movie_id, text }] : [];
   });
 
+  // Genres of everything the user has seen, for the header's one-line summary
+  // (the same cached rows the charts use).
+  const seenIds = userMovies.filter((um) => um.watched || um.rating !== null).map((um) => um.movie_id);
+  const { movies: seenCatalog } = useMoviesByIds(seenIds, recommended);
+  const genresById = new Map(seenCatalog.map((m) => [m.id, m.genres]));
+  const summary = loaded
+    ? tasteSummary({
+        topRatedGenres: topGenresByRating(userMovies, genresById).map((g) => g.genre),
+        mostWatchedGenres: genresByWatchCount(userMovies, genresById).map((g) => g.genre),
+        ratedCount,
+        averageRating,
+      })
+    : "Here\u2019s a look at your movie journey and what\u2019s next.";
+
+  // Behind the greeting: the user's highest-rated movie with a backdrop, else their top pick.
+  const favourite = [...ratedMovies]
+    .sort((a, b) => (b.userMovie.rating ?? 0) - (a.userMovie.rating ?? 0))
+    .find(({ movie }) => movie.backdrop_path)?.movie;
+  const headerBackdrop = favourite ?? recommendedRow.find(({ movie }) => movie.backdrop_path)?.movie ?? null;
+
+  const [topPick, ...morePicks] = recommendedRow;
+
   return (
     <main className="pb-16 pt-8">
       <PageContainer className="flex flex-col gap-8">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-text">
-            {displayName ? `Good evening, ${displayName}` : "Good evening"}
-          </h1>
-          <p className="text-muted">
-            Here&rsquo;s a look at your movie journey and what&rsquo;s next.
-          </p>
-        </div>
+        <ForYouHeader displayName={displayName} summary={summary} backdropMovie={headerBackdrop} />
 
         <div className="grid grid-cols-2 gap-4 tablet:grid-cols-4">
-          <StatCard value={displayWatched} label="Watched" />
-          <StatCard value={displayRated} label="Rated" />
+          <StatCard value={displayWatched} label="Watched" icon={<StatIcon name="watched" />} />
+          <StatCard
+            value={displayRated}
+            label="Rated"
+            icon={<StatIcon name="rated" />}
+            action={loaded && ratedCount === 0 ? { href: "/rate", label: "Rate a movie →" } : undefined}
+          />
           <StatCard
             value={displayAvg}
             label="Avg rating"
+            icon={<StatIcon name="average" />}
+            meter={hasAvg ? averageRating / RATING_MAX : undefined}
             sublabel={hasAvg ? ratingTendency(averageRating) : undefined}
           />
-          <StatCard value={displayWatchlist} label="Watchlist" />
+          <StatCard
+            value={displayWatchlist}
+            label="Watchlist"
+            icon={<StatIcon name="watchlist" />}
+            action={loaded && watchlistCount === 0 ? { href: "/", label: "Start a watchlist →" } : undefined}
+          />
         </div>
 
         <Tabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} />
 
         {activeTab === "overview" ? (
-          <div className="flex flex-col gap-8">
-            <ForYouCharts userMovies={userMovies} loaded={loaded} known={recommended} />
+          <div className="flex flex-col gap-10">
             {loaded ? <PersonalizePrompt ratedCount={ratedCount} /> : null}
             {debug ? <DiagnosticsPanel diagnostics={debug.diagnostics} calibration={debug.calibration} /> : null}
-            {recommendedRow.length === 0 ? (
+            {topPick ? (
+              <>
+                <FeaturedPick movie={topPick.movie} reason={topPick.reason} eyebrow="Your #1 pick" />
+                {morePicks.length > 0 ? (
+                  <MovieRow
+                    title="More Picks for You"
+                    movies={morePicks.map((r) => r.movie)}
+                    renderItem={(movie) => (
+                      <RecommendationCard movie={movie} reason={reasons.get(movie.id) ?? ""} />
+                    )}
+                  />
+                ) : null}
+              </>
+            ) : (
               <EmptyState
                 title="You've seen everything we'd suggest"
                 description="Rate or dismiss a few more movies and we'll find new picks."
               />
-            ) : (
-              <MovieRow
-                title="Recommended for You"
-                movies={recommendedRow.map((r) => r.movie)}
-                renderItem={(movie) => (
-                  <RecommendationCard movie={movie} reason={reasons.get(movie.id) ?? ""} />
-                )}
-              />
             )}
+            <section className="flex flex-col gap-4" aria-labelledby="taste-heading">
+              <h2 id="taste-heading" className="flex items-center gap-2 text-lg font-bold text-text tablet:text-xl">
+                <span aria-hidden="true" className="h-5 w-1 rounded-full bg-electric" />
+                Your Taste in Numbers
+              </h2>
+              <ForYouCharts userMovies={userMovies} loaded={loaded} known={recommended} />
+            </section>
           </div>
         ) : null}
 

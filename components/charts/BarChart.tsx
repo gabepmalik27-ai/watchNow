@@ -34,22 +34,29 @@ export function BarChart({ label, summary, data, max }: BarChartProps) {
             <li
               key={d.key}
               {...markProps(index)}
-              aria-label={`${d.label}: ${d.valueText}, ${d.detail}`}
+              aria-label={`${d.label}: ${d.valueText}, ${d.detail}${d.note ? `. ${d.note}` : ""}`}
               // Narrow panels (tablet's three-up row): label above the bar.
               // From 288px wide: label beside the bar.
               className="relative grid min-h-11 grid-cols-1 content-center items-center gap-1 rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric @2xs:grid-cols-[128px_1fr] @2xs:gap-2 @2xs:py-0"
             >
-              <span aria-hidden="true" className="truncate text-sm text-text" title={d.label}>
-                {d.label}
+              <span aria-hidden="true" className="flex min-w-0 flex-col">
+                <span className="truncate text-sm text-text" title={d.label}>
+                  {d.label}
+                </span>
+                {d.note ? (
+                  <span className="truncate text-xs text-muted" title={d.note}>
+                    {d.note}
+                  </span>
+                ) : null}
               </span>
               {/* pr-12 keeps room for the value label when the bar is full width. */}
               <span aria-hidden="true" className="flex items-center gap-2 pr-12">
                 <span
                   className={cx(
-                    "h-4 shrink-0 rounded-r transition-colors",
-                    active ? "bg-soft-blue" : "bg-electric",
+                    "h-4 shrink-0 rounded-r transition-[filter,background-color]",
+                    d.color ? (active ? "brightness-125" : null) : active ? "bg-soft-blue" : "bg-electric",
                   )}
-                  style={{ width: `${width}%` }}
+                  style={{ width: `${width}%`, backgroundColor: d.color }}
                 />
                 <span className="shrink-0 whitespace-nowrap text-sm tabular-nums text-muted">{d.valueText}</span>
               </span>

@@ -8,4 +8,8 @@ export type ChartDatum = {
   valueText: string;
   /** Secondary tooltip / table line, e.g. "from 7 ratings". */
   detail: string;
+  /** Bar color; defaults to --electric. Never the only cue: the label names the bar. */
+  color?: string;
+  /** Small muted line under the label, e.g. "Best: Interstellar 10/10". */
+  note?: string;
 };
