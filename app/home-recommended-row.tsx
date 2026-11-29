@@ -8,19 +8,21 @@ import { PersonalizePrompt } from "@/components/ui/PersonalizePrompt";
 import { useAuth } from "@/lib/auth";
 import type { RecommendationResponse } from "@/lib/recommender";
 
-type RowState =
+export type HomeRecommendationsState =
+  | { status: "signed-out" }
   | { status: "loading" }
   | { status: "ready"; data: RecommendationResponse }
   | { status: "error" };
 
 /**
- * "Recommended for you" at the top of Home, for signed-in users only. Home
- * itself stays static (ISR); this row fetches the user's list on the client.
+ * The signed-in user's For You list for Home, fetched once on the client
+ * (Home itself stays static/ISR). The hero slideshow and the "Recommended for
+ * you" row both read it, so the page makes a single /api/recommend call.
  */
-export function HomeRecommendedRow() {
+export function useHomeRecommendations(): HomeRecommendationsState {
   const { status, user } = useAuth();
   const userId = user?.id ?? null;
-  const [state, setState] = useState<RowState>({ status: "loading" });
+  const [state, setState] = useState<HomeRecommendationsState>({ status: "loading" });
 
   useEffect(() => {
     if (!userId) return;
@@ -42,7 +44,15 @@ export function HomeRecommendedRow() {
     };
   }, [userId]);
 
-  if (status !== "signed-in") return null;
+  if (status === "signed-out") return { status: "signed-out" };
+  // Auth still resolving counts as loading.
+  if (status !== "signed-in") return { status: "loading" };
+  return state;
+}
+
+/** "Recommended for you" at the top of Home, for signed-in users only. */
+export function HomeRecommendedRow({ state }: { state: HomeRecommendationsState }) {
+  if (state.status === "signed-out") return null;
   if (state.status === "loading") return <MovieRowSkeleton />;
   // The rest of Home still works; a failed or empty row just stays hidden.
   if (state.status === "error" || state.data.results.length === 0) return null;

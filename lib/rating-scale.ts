@@ -38,9 +38,25 @@ export function formatUserRating(n: number): string {
   return `${n}/${RATING_MAX}`;
 }
 
-/** TMDB's vote_average is already 0–10: "7.8/10", or "—" when unknown. */
-export function formatAudienceRating(voteAverage: number | null): string {
-  return voteAverage === null ? "—" : `${voteAverage.toFixed(1)}/${RATING_MAX}`;
+/** Label for a movie the crowd hasn't scored yet (TMDB reports these as 0.0). */
+export const NO_AUDIENCE_RATING = "Not yet rated";
+
+/**
+ * True when TMDB has a real crowd score. Brand-new films come back as
+ * vote_average 0 with vote_count 0, which would read as "0.0/10".
+ */
+export function hasAudienceRating(voteAverage: number | null, voteCount?: number | null): boolean {
+  return voteAverage !== null && voteAverage > 0 && voteCount !== 0;
+}
+
+/**
+ * TMDB's vote_average is already 0–10: "7.8/10", or "Not yet rated" when
+ * unknown or unscored. Pass vote_count when you have it.
+ */
+export function formatAudienceRating(voteAverage: number | null, voteCount?: number | null): string {
+  return voteAverage !== null && hasAudienceRating(voteAverage, voteCount)
+    ? `${voteAverage.toFixed(1)}/${RATING_MAX}`
+    : NO_AUDIENCE_RATING;
 }
 
 /** An average at or above this reads as generous. */

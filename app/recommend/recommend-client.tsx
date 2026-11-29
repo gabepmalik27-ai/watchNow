@@ -284,7 +284,7 @@ export function RecommendClient({ debug }: RecommendClientProps) {
                       <span className="text-xs text-muted">
                         {movie.release_year !== null ? `${movie.release_year} · ` : null}
                         {movie.runtime_min !== null ? `${movie.runtime_min} min · ` : null}
-                        <span className="text-rating">{formatAudienceRating(movie.vote_average)}</span>
+                        <span className="text-rating">{formatAudienceRating(movie.vote_average, movie.vote_count)}</span>
                       </span>
                     </span>
                   </MovieDetailButton>

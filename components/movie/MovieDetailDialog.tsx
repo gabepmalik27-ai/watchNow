@@ -7,8 +7,9 @@ import { PosterBlock } from "@/components/movie/PosterBlock";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { RatingControl } from "@/components/ui/RatingControl";
 import { useAuth } from "@/lib/auth";
+import { cx } from "@/lib/cx";
 import { formatMovieMeta } from "@/lib/format";
-import { formatAudienceRating } from "@/lib/rating-scale";
+import { formatAudienceRating, hasAudienceRating } from "@/lib/rating-scale";
 import { tmdbImageLoader } from "@/lib/tmdb-image";
 import { useUserState } from "@/lib/user-state";
 import type { CatalogMovie } from "@/types/movie";
@@ -111,16 +112,16 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
         <div className="relative">
           {current.backdrop_path ? (
             // Decorative: the poster below carries the movie's image alt text.
-            <div className="relative h-40 w-full tablet:h-56">
+            <div className="relative h-48 w-full tablet:h-72">
               <Image
                 loader={tmdbImageLoader}
                 src={current.backdrop_path}
                 alt=""
                 fill
                 sizes="(min-width: 768px) 768px, 100vw"
-                className="object-cover opacity-50"
+                className="object-cover object-top opacity-80"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-panel via-panel/40 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-panel via-panel/50 to-transparent" />
             </div>
           ) : null}
 
@@ -133,14 +134,24 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
             <span aria-hidden="true">×</span>
           </button>
 
-          <div className="flex flex-col gap-6 p-4 tablet:flex-row tablet:gap-8 tablet:p-8">
-            <div className="w-40 shrink-0 self-center tablet:w-60 tablet:self-start">
-              <PosterBlock movie={current} sizes="(min-width: 768px) 240px, 160px" />
+          <div
+            className={cx(
+              "relative flex flex-col gap-6 p-4 tablet:flex-row tablet:gap-8 tablet:p-8",
+              // With a backdrop, the poster rises into it like a title card.
+              current.backdrop_path ? "-mt-24 tablet:-mt-40" : null,
+            )}
+          >
+            <div className="w-40 shrink-0 self-center tablet:w-56 tablet:self-start">
+              <PosterBlock
+                movie={current}
+                sizes="(min-width: 768px) 224px, 160px"
+                className="shadow-[0_16px_40px_-12px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
+              />
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col gap-4">
-              <div className="flex flex-col gap-1 pr-8">
-                <h2 id="movie-dialog-title" className="break-words text-2xl font-bold">
+              <div className={cx("flex flex-col gap-1 pr-8", current.backdrop_path ? "tablet:pt-24" : null)}>
+                <h2 id="movie-dialog-title" className="break-words text-2xl font-bold tablet:text-3xl">
                   {current.title}
                 </h2>
                 {formatMovieMeta(current) ? (
@@ -148,12 +159,12 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
                 ) : null}
               </div>
 
-              {current.vote_average !== null ? (
+              {hasAudienceRating(current.vote_average, current.vote_count) ? (
                 <div className="flex flex-col gap-1 text-sm">
                   <p className="text-muted">
                     Audience{" "}
                     <span className="font-semibold text-text">
-                      <span className="text-rating">{formatAudienceRating(current.vote_average)}</span>
+                      <span className="text-rating">{formatAudienceRating(current.vote_average, current.vote_count)}</span>
                     </span>
                     {voteCount > 0 ? ` · from ${voteCount.toLocaleString("en-US")} ratings` : null}
                   </p>
