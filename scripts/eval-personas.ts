@@ -459,6 +459,13 @@ async function main() {
     if (preferences) {
       const disliked = new Set(preferences.disliked_genres);
       const hits = results.filter((r) => r.breakdown.stated.some((t) => t.weight > 0)).length;
+      const favorites = new Set(preferences.favorite_directors);
+      const byFavorite = results.filter((r) => favorites.has(features.get(r.movieId)?.director ?? ""));
+      if (favorites.size > 0) {
+        console.log(
+          `  → favorite-director films in top ${TOP_N}: ${byFavorite.length}${byFavorite.length ? ` (${byFavorite.map((r) => r.title).join(", ")})` : ""}`,
+        );
+      }
       const bad = results.filter((r) => features.get(r.movieId)?.genres.some((g) => disliked.has(g)));
       if (bad.length > 0) failed = true;
       console.log(

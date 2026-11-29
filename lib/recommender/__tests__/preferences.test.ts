@@ -157,10 +157,11 @@ describe("stated preferences", () => {
     );
   });
 
-  it("feed liked genres into the calibration target", () => {
-    const set = rankForYou({ ...base, rows: [], limit: 10, preferences: prefs({ liked_genres: ["Comedy", "Drama"] }) });
-    expect(set.calibration).not.toBeNull();
-    expect(set.calibration?.target.Comedy).toBeCloseTo(set.calibration?.target.Drama ?? 0, 10);
-    expect(set.calibration?.target.Comedy ?? 0).toBeGreaterThan(0.4);
+  it("feed liked genres into the calibration target, but skip calibration without a history", () => {
+    const liked = prefs({ liked_genres: ["Comedy"] });
+    expect(rankForYou({ ...base, rows: [], limit: 10, preferences: liked }).calibration).toBeNull();
+    const plain = rankForYou({ ...base, rows: sciFiRows, limit: 10 }).calibration;
+    const withLiked = rankForYou({ ...base, rows: sciFiRows, limit: 10, preferences: liked }).calibration;
+    expect(withLiked?.target.Comedy ?? 0).toBeGreaterThan(plain?.target.Comedy ?? 0);
   });
 });

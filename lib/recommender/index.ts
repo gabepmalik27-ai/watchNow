@@ -6,6 +6,8 @@ import {
   FOR_YOU_WEIGHTS,
   MAX_PER_DIRECTOR,
   PERSONAL_FEATURES,
+  PREFERENCES_ONLY_FOR_YOU_WEIGHTS,
+  PREFERENCES_ONLY_RECOMMEND_WEIGHTS,
   RECOMMEND_WEIGHTS,
   type FeatureName,
 } from "@/lib/recommender/constants";
@@ -175,6 +177,10 @@ function prepare(input: RankInput) {
     target,
     // Personalization is off only with few ratings AND nothing stated.
     coldStart: fewRatings && stated.length === 0,
+    preferencesOnly,
+    // Calibration corrects drift from a watch history, so it needs one:
+    // it's skipped below COLD_START_MIN_RATINGS, with or without preferences.
+    fewRatings,
     droppedFeatures,
     summary: { mu: profile.mu, ratedCount: profile.ratedCount, pUser: profile.pUser },
     preferencesInfo: hasStated
@@ -238,7 +244,11 @@ export function rankForYou(input: RankInput): RecommendationSet {
     profile: prep.profile,
     popularityPercentile: prep.popularityPercentile,
     poolMean: prep.poolMean,
-    weights: effectiveWeights(FOR_YOU_WEIGHTS, { coldStart: prep.coldStart, hasContext: false , unavailable: prep.droppedFeatures }),
+    weights: effectiveWeights(prep.preferencesOnly ? PREFERENCES_ONLY_FOR_YOU_WEIGHTS : FOR_YOU_WEIGHTS, {
+      coldStart: prep.coldStart,
+      hasContext: false,
+      unavailable: prep.droppedFeatures,
+    }),
     coldStart: prep.coldStart,
     rarityTarget: prep.profile.pUser,
   });
@@ -246,7 +256,7 @@ export function rankForYou(input: RankInput): RecommendationSet {
     limit: input.limit,
     lambda: CALIBRATION_LAMBDA_FOR_YOU,
     maxPerDirector: MAX_PER_DIRECTOR,
-    calibrate: !prep.coldStart,
+    calibrate: !prep.fewRatings,
   });
   return {
     results: top.results.map((s) => toRecommendation(s, prep.profile, prep.featuresById, null)),
@@ -280,7 +290,8 @@ export function rankForContext(
     profile: prep.profile,
     popularityPercentile: prep.popularityPercentile,
     poolMean: prep.poolMean,
-    weights: effectiveWeights(RECOMMEND_WEIGHTS, { coldStart: prep.coldStart, hasContext , unavailable: prep.droppedFeatures }),
+    weights: effectiveWeights(prep.preferencesOnly ? PREFERENCES_ONLY_RECOMMEND_WEIGHTS : RECOMMEND_WEIGHTS, {
+      coldStart: prep.coldStart, hasContext , unavailable: prep.droppedFeatures }),
     coldStart: prep.coldStart,
     rarityTarget: rarityTargetFromDiscovery(context.discovery),
     contextMatch: hasContext ? (movie) => contextMatch(movie, context) : undefined,
@@ -290,7 +301,7 @@ export function rankForContext(
     limit: input.limit,
     lambda: CALIBRATION_LAMBDA_RECOMMEND,
     maxPerDirector: Infinity,
-    calibrate: !prep.coldStart,
+    calibrate: !prep.fewRatings,
   });
   return {
     results: top.results.map((s) => toRecommendation(s, prep.profile, prep.featuresById, context)),

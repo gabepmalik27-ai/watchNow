@@ -193,6 +193,33 @@ export const RECOMMEND_WEIGHTS: WeightSet = {
   rarity: 0.1,
 };
 
+/**
+ * For You / Home while personalization runs on stated preferences alone
+ * (fewer than COLD_START_MIN_RATINGS ratings). FOR_YOU_WEIGHTS assume traits
+ * learned from many rated movies; here every trait is a single statement,
+ * so no feature should dominate: one movie type adds several keywords, and
+ * at 0.35 it drowned out a favorite director. Quality rises because,
+ * without a history, it's the best guard against weak matches.
+ */
+export const PREFERENCES_ONLY_FOR_YOU_WEIGHTS: WeightSet = {
+  context: 0,
+  keyword: 0.2,
+  genre: 0.25,
+  people: 0.2,
+  quality: 0.25,
+  rarity: 0.1,
+};
+
+/** Recommend while preferences-only: context keeps 0.40; the rest follows the For You split above, × 0.6. */
+export const PREFERENCES_ONLY_RECOMMEND_WEIGHTS: WeightSet = {
+  context: 0.4,
+  keyword: 0.12,
+  genre: 0.15,
+  people: 0.12,
+  quality: 0.15,
+  rarity: 0.06,
+};
+
 /** Below this many ratings, keyword/genre/people weights are zeroed. */
 export const COLD_START_MIN_RATINGS = 3;
 /** Below this many ratings, the UI asks the user to rate more. */
