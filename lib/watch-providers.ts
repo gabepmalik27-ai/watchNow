@@ -11,9 +11,6 @@ export const WATCH_REGION = "US";
 /** A US theatrical release at most this many days old counts as "in theaters". */
 export const IN_THEATERS_WINDOW_DAYS = 60;
 
-/** Logos shown per group; the TMDB link lists the rest. */
-export const MAX_PROVIDERS_PER_GROUP = 6;
-
 /** TMDB release_dates types. */
 const RELEASE_THEATRICAL_LIMITED = 2;
 const RELEASE_THEATRICAL = 3;
@@ -85,22 +82,58 @@ export function hasAnyWatchOption(options: WatchOptions): boolean {
   );
 }
 
-/** Merges lists, keeps each provider once, orders by TMDB's display priority, caps the count. */
+/**
+ * JustWatch lists each plan and reseller of a service as its own provider
+ * ("Netflix Standard with Ads", "Paramount Plus Essential", "HBO Max Amazon
+ * Channel"). These suffixes are stripped so each service appears once.
+ */
+const PLAN_OR_CHANNEL_SUFFIX =
+  /\s+(?:amazon channel|roku premium channel|apple tv channel|standard with ads|basic with ads|with ads|premium plus|premium|essential)$/i;
+
+/** "Paramount+ Amazon Channel" → "Paramount+"; "Netflix Standard with Ads" → "Netflix". */
+export function serviceName(providerName: string): string {
+  let name = providerName.trim();
+  for (let stripped = name.replace(PLAN_OR_CHANNEL_SUFFIX, ""); stripped !== name; ) {
+    name = stripped;
+    stripped = name.replace(PLAN_OR_CHANNEL_SUFFIX, "");
+  }
+  return name;
+}
+
+/** "Paramount+" and "Paramount Plus" are the same service. */
+function serviceKey(providerName: string): string {
+  return serviceName(providerName).toLowerCase().replace(/\+/g, " plus").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Merges lists and keeps each service once, ordered by TMDB's display
+ * priority. Within a service, the direct listing ("HBO Max") wins over a
+ * plan or channel ("HBO Max Amazon Channel"), then the higher priority.
+ */
 function providerGroup(...lists: (TmdbProvider[] | undefined)[]): WatchProvider[] {
-  const byId = new Map<number, TmdbProvider>();
+  const byService = new Map<string, { best: TmdbProvider; priority: number }>();
   for (const provider of lists.flatMap((list) => list ?? [])) {
-    const seen = byId.get(provider.provider_id);
-    if (!seen || provider.display_priority < seen.display_priority) {
-      byId.set(provider.provider_id, provider);
+    const key = serviceKey(provider.provider_name);
+    const seen = byService.get(key);
+    if (!seen) {
+      byService.set(key, { best: provider, priority: provider.display_priority });
+      continue;
+    }
+    seen.priority = Math.min(seen.priority, provider.display_priority);
+    const isDirect = (p: TmdbProvider) => serviceName(p.provider_name) === p.provider_name.trim();
+    if (
+      (isDirect(provider) && !isDirect(seen.best)) ||
+      (isDirect(provider) === isDirect(seen.best) && provider.display_priority < seen.best.display_priority)
+    ) {
+      seen.best = provider;
     }
   }
-  return [...byId.values()]
-    .sort((a, b) => a.display_priority - b.display_priority || a.provider_id - b.provider_id)
-    .slice(0, MAX_PROVIDERS_PER_GROUP)
-    .map((provider) => ({
-      id: provider.provider_id,
-      name: provider.provider_name,
-      logo_path: provider.logo_path,
+  return [...byService.values()]
+    .sort((a, b) => a.priority - b.priority || a.best.provider_id - b.best.provider_id)
+    .map(({ best }) => ({
+      id: best.provider_id,
+      name: serviceName(best.provider_name),
+      logo_path: best.logo_path,
     }));
 }
 

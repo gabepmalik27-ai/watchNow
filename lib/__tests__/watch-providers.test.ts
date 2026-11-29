@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasAnyWatchOption,
   IN_THEATERS_WINDOW_DAYS,
-  MAX_PROVIDERS_PER_GROUP,
+  serviceName,
   toWatchOptions,
   type TmdbWatchResponse,
 } from "@/lib/watch-providers";
@@ -65,10 +65,71 @@ describe("toWatchOptions", () => {
     expect(hasAnyWatchOption(options)).toBe(false);
   });
 
-  it("caps each group", () => {
-    const many = Array.from({ length: MAX_PROVIDERS_PER_GROUP + 3 }, (_, i) => provider(i + 1, `P${i}`, i));
-    const options = toWatchOptions({ "watch/providers": { results: { US: { flatrate: many } } } }, NOW);
-    expect(options.stream).toHaveLength(MAX_PROVIDERS_PER_GROUP);
+  it("lists every service, with no cap", () => {
+    const stores = ["Amazon Video", "Apple TV Store", "Google Play Movies", "YouTube", "Fandango At Home", "Spectrum On Demand", "Plex", "FlixFling"];
+    const rent = stores.map((name, i) => provider(i + 1, name, i));
+    const options = toWatchOptions({ "watch/providers": { results: { US: { rent } } } }, NOW);
+    expect(options.rent_or_buy.map((p) => p.name)).toEqual(stores);
+  });
+
+  it("lists different services separately (Netflix and Prime Video)", () => {
+    const options = toWatchOptions(
+      {
+        "watch/providers": {
+          results: { US: { flatrate: [provider(8, "Netflix", 1), provider(9, "Amazon Prime Video", 2)] } },
+        },
+      },
+      NOW,
+    );
+    expect(options.stream.map((p) => p.name)).toEqual(["Netflix", "Amazon Prime Video"]);
+  });
+
+  it("collapses plans and channels of one service into one logo (Glass Onion, The Godfather)", () => {
+    const options = toWatchOptions(
+      {
+        "watch/providers": {
+          results: {
+            US: {
+              flatrate: [
+                provider(1796, "Netflix Standard with Ads", 3),
+                provider(8, "Netflix", 4),
+                provider(257, "fuboTV", 1),
+                provider(2303, "Paramount Plus Premium", 5),
+                provider(2616, "Paramount Plus Essential", 6),
+                provider(582, "Paramount+ Amazon Channel", 7),
+                provider(633, "Paramount+ Roku Premium Channel", 8),
+                provider(1825, "HBO Max Amazon Channel", 2),
+                provider(1899, "HBO Max", 9),
+                provider(386, "Peacock Premium", 10),
+                provider(387, "Peacock Premium Plus", 11),
+              ],
+            },
+          },
+        },
+      },
+      NOW,
+    );
+    expect(options.stream).toEqual([
+      { id: 257, name: "fuboTV", logo_path: "/257.png" },
+      // Direct listing wins the logo; the group keeps the best priority (2).
+      { id: 1899, name: "HBO Max", logo_path: "/1899.png" },
+      { id: 8, name: "Netflix", logo_path: "/8.png" },
+      { id: 2303, name: "Paramount Plus", logo_path: "/2303.png" },
+      { id: 386, name: "Peacock", logo_path: "/386.png" },
+    ]);
+  });
+});
+
+describe("serviceName", () => {
+  it.each([
+    ["Netflix Standard with Ads", "Netflix"],
+    ["Paramount+ Amazon Channel", "Paramount+"],
+    ["AMC+ Roku Premium Channel", "AMC+"],
+    ["Peacock Premium Plus", "Peacock"],
+    ["Fandango at Home Free", "Fandango at Home Free"],
+    ["Apple TV Store", "Apple TV Store"],
+  ])("%s → %s", (input, expected) => {
+    expect(serviceName(input)).toBe(expected);
   });
 });
 
