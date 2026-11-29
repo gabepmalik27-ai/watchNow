@@ -350,6 +350,47 @@ Interstellar's reputation is +1.46, well above average, so the crowd-gap wording
 
 ---
 
+## 3b. Hand check: Jojo Rabbit on Recommend (Matt #4)
+
+Checked by hand on 2026-11-29 from `?debug=1` on Recommend, for a real test account (10 ratings, plus stated preferences: Sci-Fi and Thriller liked, Horror disliked, Denis Villeneuve, Mind-bending). Filters: **Funny · 90–120 min · Engaging · 7+ rated**, Discovery slider at 69. The catalog values are from the live pool (2000 movies).
+
+**What `?debug=1` showed:**
+
+| Feature | Value | Weight | Contrib. |
+|---|---|---|---|
+| context | 0.750 | 0.400 | 0.300 |
+| keyword | 0.287 | 0.150 | 0.043 |
+| genre | 0.603 | 0.120 | 0.072 |
+| people | 0.118 | 0.080 | 0.009 |
+| quality | 0.729 | 0.150 | 0.109 |
+| rarity | 0.871 | 0.100 | 0.087 |
+| **Score** | | | **0.621** |
+
+**1. The filters let it through.** Runtime 108 min is within 90–120. Its TMDB rating is 8.0, which is ≥ 7 for "7+ rated".
+
+**2. The weights.** The user has 10 ratings (not preferences-only) and chose a mood and an experience, so it's the plain `RECOMMEND_WEIGHTS`: 0.40 / 0.15 / 0.12 / 0.08 / 0.15 / 0.10, which sum to 1.
+
+**3. Context = 0.750.** Jojo Rabbit is Comedy, War, Drama, and its keywords include *satire*.
+- Funny (Comedy, Animation, Family; parody, satire, …): Comedy is 1 genre hit, *satire* is 1 keyword hit, so 2 hits → min(1, 2/2) = **1.0**
+- Engaging (Drama, Mystery, Science Fiction, History; twist ending, …): Drama is 1 hit, no keyword hit → min(1, 1/2) = **0.5**
+- Neither profile penalizes a genre, so context = (1.0 + 0.5) / 2 = **0.750** ✓
+
+**4. Quality = 0.729.** R = 8.0, v = 10,804 votes, pool mean C = 7.0052:
+- WR = 10804/11804 × 8.0 + 1000/11804 × 7.0052 = 7.3222 + 0.5935 = **7.9157**
+- quality = (7.9157 − 5) / (9 − 5) = **0.7289** ✓
+
+**5. Rarity = 0.871.** Discovery 69 gives a target of 1 − 69/100 = 0.310. Jojo Rabbit's popularity percentile in the pool is 0.439, so rarity = 1 − |0.439 − 0.310| = **0.871** ✓
+
+**6. Taste features (keyword, genre, people).** These are min-max rescaled across every candidate that passed the filters, `(raw − min) / (max − min)`, so they need the pool's min and max, which `npm run eval -- --detail=<id>` prints. The raw values are consistent with the formulas:
+- keyword raw 0.160 = Σ affinities over its 18 keywords ÷ √18, so the affinities sum to 0.679
+- genre raw 0.184 = mean of the Comedy, War and Drama affinities
+- people raw 0.000: nobody the user has rated or stated (Taika Waititi, Roman Griffin Davis, Thomasin McKenzie, Scarlett Johansson) carries any affinity yet. It still rescales to 0.118 because some candidates score negative on people (they share cast with movies the user disliked), so 0 sits above the minimum.
+
+**7. The sum.** 0.4·0.750 + 0.15·0.287 + 0.12·0.603 + 0.08·0.118 + 0.15·0.729 + 0.10·0.871
+= 0.3000 + 0.0431 + 0.0724 + 0.0094 + 0.1093 + 0.0871 = **0.6213**, shown as **0.621** ✓
+
+**8. The reason.** Context contributed 0.300 and the taste features 0.043 + 0.072 + 0.009 = 0.124. Context outweighs taste (rule 1), so the reason is the chosen context: **"90–120 min · Rated 7+ · Funny · Engaging"** ✓
+
 ## 4. Behaviours worth knowing
 
 - **Outliers are capped, not ignored.** Before `WEIGHT_CLIP`, the sci-fi persona's single Transformers 2/10 (w −6.08) cut Science Fiction to 0.18. Its top 10 drifted to acclaimed dramas: **3/10 sci-fi**. With the clamp, the 2/10 still counted (−3, the strongest negative allowed) but couldn't outvote the loved films: **7/10 sci-fi**, the other three from Drama.
