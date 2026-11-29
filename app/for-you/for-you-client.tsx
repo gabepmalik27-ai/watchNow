@@ -10,21 +10,21 @@ import { PosterBlock } from "@/components/movie/PosterBlock";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { DiagnosticsPanel } from "@/components/ui/DiagnosticsPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Panel } from "@/components/ui/Panel";
 import { PersonalizePrompt } from "@/components/ui/PersonalizePrompt";
 import { RatingControl } from "@/components/ui/RatingControl";
 import { StatCard, StatIcon } from "@/components/ui/StatCard";
 import { Tabs, type TabItem } from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth";
 import { genresByWatchCount, topGenresByRating } from "@/lib/profile-stats";
-import { RATING_MAX, formatAudienceRating, formatUserRating, ratingTendency } from "@/lib/rating-scale";
+import { RATING_MAX, formatAudienceRating, ratingTendency } from "@/lib/rating-scale";
 import type { RecommendationResponse, RecommendedMovie } from "@/lib/recommender";
 import { tasteSummary } from "@/lib/taste-summary";
 import { useMoviesByIds } from "@/lib/use-movies-by-ids";
 import { useUserState } from "@/lib/user-state";
-import type { UserMovie } from "@/types/movie";
+import { ForYouActivity } from "./for-you-activity";
 import { ForYouCharts } from "./for-you-charts";
 import { ForYouHeader } from "./for-you-header";
+import { ForYouPreferences } from "./for-you-preferences";
 
 const TABS: TabItem[] = [
   { id: "overview", label: "Overview" },
@@ -33,27 +33,6 @@ const TABS: TabItem[] = [
   { id: "preferences", label: "Preferences" },
   { id: "activity", label: "Activity" },
 ];
-
-const PREFERENCE_PANELS = [
-  "Favorite Genres",
-  "Runtime",
-  "Movie Era",
-  "Viewing Style",
-  "Typical Context",
-  "Discovery",
-];
-
-/** How many recently touched movies the Activity tab lists. */
-const ACTIVITY_LIMIT = 5;
-
-/** Describes a movie's current state; null when nothing is set (e.g. removed from watchlist). */
-function describeActivity(userMovie: UserMovie, title: string): string | null {
-  if (userMovie.rating !== null) return `Rated ${title} ${formatUserRating(userMovie.rating)}`;
-  if (userMovie.watched) return `Marked ${title} watched`;
-  if (userMovie.on_watchlist) return `Added ${title} to watchlist`;
-  if (userMovie.not_interested) return `Marked ${title} not interested`;
-  return null;
-}
 
 type ForYouClientProps = {
   /** Scored on the server by lib/recommendations.ts, best first. */
@@ -109,19 +88,6 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
     userMovies.filter((um) => um.on_watchlist && !um.watched).map((um) => um.movie_id),
     recommended,
   );
-
-  // Most recently touched first.
-  const recentUserMovies = userMovies.slice(-ACTIVITY_LIMIT).reverse();
-  const { movies: recentCatalog } = useMoviesByIds(
-    recentUserMovies.map((um) => um.movie_id),
-    recommended,
-  );
-  const recentById = new Map(recentCatalog.map((movie) => [movie.id, movie]));
-  const recentActivity = recentUserMovies.flatMap((userMovie) => {
-    const movie = recentById.get(userMovie.movie_id);
-    const text = movie ? describeActivity(userMovie, movie.title) : null;
-    return text ? [{ id: userMovie.movie_id, text }] : [];
-  });
 
   // Genres of everything the user has seen, for the header's one-line summary
   // (the same cached rows the charts use).
@@ -275,52 +241,9 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
           )
         ) : null}
 
-        {activeTab === "preferences" ? (
-          <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2 desktop:grid-cols-3">
-            {PREFERENCE_PANELS.map((label) => (
-              <Panel key={label}>
-                <p className="font-semibold text-text">{label}</p>
-                <p className="mt-2 text-sm text-muted">
-                  Selected controls and saved user preferences appear here.
-                </p>
-              </Panel>
-            ))}
-          </div>
-        ) : null}
+        {activeTab === "preferences" ? <ForYouPreferences known={recommended} /> : null}
 
-        {activeTab === "activity" ? (
-          <div className="grid grid-cols-1 gap-4 tablet:grid-cols-[2fr_1fr]">
-            <Panel>
-              <p className="mb-3 font-semibold text-text">Recent Activity</p>
-              {recentActivity.length === 0 ? (
-                <p className="text-sm text-muted">
-                  {loaded
-                    ? "No activity yet. Ratings, watched movies and watchlist adds will show up here."
-                    : "Loading your activity…"}
-                </p>
-              ) : (
-                <ul className="flex flex-col">
-                  {recentActivity.map((entry, index) => (
-                    <li
-                      key={entry.id}
-                      className={
-                        index > 0 ? "border-t border-border py-3 text-sm text-text" : "py-3 text-sm text-text"
-                      }
-                    >
-                      {entry.text}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
-            <Panel>
-              <p className="mb-2 font-semibold text-text">Your Journey</p>
-              <p className="text-sm text-muted">
-                {displayRated} rated · {displayWatched} watched
-              </p>
-            </Panel>
-          </div>
-        ) : null}
+        {activeTab === "activity" ? <ForYouActivity known={recommended} /> : null}
       </PageContainer>
     </main>
   );
