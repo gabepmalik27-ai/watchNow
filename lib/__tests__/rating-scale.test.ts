@@ -3,6 +3,7 @@ import {
   RATING_LABELS,
   RATING_VALUES,
   formatAudienceRating,
+  hasAudienceRating,
   formatUserRating,
   isValidRating,
   ratingLabel,
@@ -26,7 +27,16 @@ describe("rating scale", () => {
   it("formats user and audience ratings without any /2 conversion", () => {
     expect(formatUserRating(7)).toBe("7/10");
     expect(formatAudienceRating(7.84)).toBe("7.8/10");
-    expect(formatAudienceRating(null)).toBe("—");
+    expect(formatAudienceRating(null)).toBe("Not yet rated");
+  });
+
+  it("never shows an unscored movie as 0.0/10", () => {
+    expect(formatAudienceRating(0, 0)).toBe("Not yet rated");
+    expect(formatAudienceRating(0)).toBe("Not yet rated");
+    expect(formatAudienceRating(6.5, 0)).toBe("Not yet rated");
+    expect(formatAudienceRating(6.5, 12)).toBe("6.5/10");
+    expect(hasAudienceRating(7.1, null)).toBe(true);
+    expect(hasAudienceRating(null, 40)).toBe(false);
   });
 
   it("describes an average against the anchor", () => {

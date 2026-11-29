@@ -215,7 +215,7 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
                       <span className="truncate text-sm font-medium text-text">{movie.title}</span>
                       <span className="text-xs text-muted">
                         {movie.release_year !== null ? `${movie.release_year} · ` : null}
-                        <span className="text-rating">{formatAudienceRating(movie.vote_average)}</span>
+                        <span className="text-rating">{formatAudienceRating(movie.vote_average, movie.vote_count)}</span>
                       </span>
                     </span>
                   </MovieDetailButton>

@@ -144,7 +144,7 @@ export function SearchClient({ genres, initialQuery }: SearchClientProps) {
                     ) : null}
                     <p className="text-sm text-text">{topResult.overview}</p>
                     <p className="text-sm text-rating">
-                      {formatAudienceRating(topResult.vote_average)}
+                      {formatAudienceRating(topResult.vote_average, topResult.vote_count)}
                     </p>
                   </div>
                 </Panel>
