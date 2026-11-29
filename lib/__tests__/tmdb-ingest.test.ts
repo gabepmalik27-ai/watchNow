@@ -138,6 +138,26 @@ describe("tmdb with an AbortSignal", () => {
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
   });
 
+  it.each([
+    ["a trailing newline", "test-token\n"],
+    ["surrounding spaces", "  test-token  "],
+    ["double quotes", '"test-token"'],
+    ["single quotes", "'test-token'"],
+  ])("sends a clean Bearer token when the env var has %s", async (_label, value) => {
+    vi.stubEnv("TMDB_READ_TOKEN", value);
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await tmdb("/configuration");
+    const init = (fetchMock.mock.calls[0] as unknown as [URL, RequestInit])[1];
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
+  });
+
+  it("treats a blank or quotes-only token as missing", async () => {
+    vi.stubEnv("TMDB_READ_TOKEN", '  ""  ');
+    await expect(tmdb("/search/movie")).rejects.toThrow("TMDB_READ_TOKEN is not set");
+  });
+
   it("fails with a clear error when TMDB_READ_TOKEN is missing", async () => {
     vi.stubEnv("TMDB_READ_TOKEN", "");
     await expect(tmdb("/search/movie")).rejects.toThrow("TMDB_READ_TOKEN is not set");

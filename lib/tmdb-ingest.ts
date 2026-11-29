@@ -21,7 +21,9 @@ export class HttpError extends Error {
 
 /** Read at call time, so importing this module never requires the token. */
 function tmdbToken(): string {
-  const token = process.env.TMDB_READ_TOKEN;
+  // Dashboards make it easy to paste a trailing newline or surrounding quotes;
+  // either breaks the Authorization header, so they're stripped here.
+  const token = process.env.TMDB_READ_TOKEN?.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
   if (!token) throw new Error("TMDB_READ_TOKEN is not set (server-only env var; see .env.example)");
   return token;
 }
