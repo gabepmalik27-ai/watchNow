@@ -34,6 +34,11 @@ export type LastRating = {
 type UserStateContextValue = {
   userMovies: UserMovie[];
   getUserMovie: (movieId: number) => UserMovie | undefined;
+  /**
+   * When the movie's row last changed (ISO timestamp), for "2 hours ago" in
+   * For You → Activity. A local change counts from the moment it's made.
+   */
+  getUpdatedAt: (movieId: number) => string | undefined;
   setRating: (movieId: number, rating: number) => void;
   /** Clears the rating (the movie stays watched), with the same Undo as setRating. */
   removeRating: (movieId: number) => void;
@@ -58,7 +63,7 @@ type UndoSnapshot = {
 
 type SaveError = { message: string; token: number };
 
-const USER_MOVIE_COLUMNS = "movie_id, watched, rating, on_watchlist, not_interested";
+const USER_MOVIE_COLUMNS = "movie_id, watched, rating, on_watchlist, not_interested, updated_at";
 const SAVE_ERROR = "Couldn't save your change. Please try again.";
 const LOAD_ERROR = "Couldn't load your saved movies. Reload the page to try again.";
 
@@ -100,6 +105,8 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
   const authLoading = status === "loading";
 
   const [userMovies, setUserMovies] = useState<UserMovie[]>([]);
+  /** movie_id → updated_at. Kept beside userMovies so UserMovie (types/movie.ts) stays as is. */
+  const [updatedAt, setUpdatedAt] = useState<ReadonlyMap<number, string>>(new Map());
   const [lastRating, setLastRating] = useState<LastRating | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [saveError, setSaveError] = useState<SaveError | null>(null);
@@ -145,6 +152,7 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
     touchedRef.current = new Set();
     undoRef.current = null;
     commit([]);
+    setUpdatedAt(new Map());
     setLastRating(null);
     setSaveError(null);
 
@@ -170,11 +178,23 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
           return;
         }
         const rows: UserMovie[] = data.map((row) => ({
-          ...row,
+          movie_id: row.movie_id,
+          watched: row.watched,
           // numeric columns can arrive as strings depending on the driver.
           rating: row.rating === null ? null : Number(row.rating),
+          on_watchlist: row.on_watchlist,
+          not_interested: row.not_interested,
         }));
         const touched = touchedRef.current;
+        setUpdatedAt((local) => {
+          const times = new Map(data.map((row) => [row.movie_id, row.updated_at] as const));
+          // Movies changed before the load finished keep their local time.
+          for (const id of touched) {
+            const time = local.get(id);
+            if (time) times.set(id, time);
+          }
+          return times;
+        });
         for (const row of rows) {
           if (!touched.has(row.movie_id)) confirmedRef.current.set(row.movie_id, row);
         }
@@ -234,19 +254,27 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
   );
 
   /** Optimistically applies `next`, then persists the touched movie's row. */
+  /** Records "changed just now" for one movie. */
+  const stamp = useCallback((movieId: number) => {
+    setUpdatedAt((times) => new Map(times).set(movieId, new Date().toISOString()));
+  }, []);
+
   const apply = useCallback(
     (movieId: number, next: UserMovie[]) => {
       touchedRef.current.add(movieId);
+      stamp(movieId);
       commit(next);
       persist(movieId, next.find((m) => m.movie_id === movieId));
     },
-    [commit, persist],
+    [commit, persist, stamp],
   );
 
   const getUserMovie = useCallback(
     (movieId: number) => userMovies.find((m) => m.movie_id === movieId),
     [userMovies],
   );
+
+  const getUpdatedAt = useCallback((movieId: number) => updatedAt.get(movieId), [updatedAt]);
 
   const setRating = useCallback(
     (movieId: number, rating: number) => {
@@ -292,11 +320,12 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
       commit(without);
     }
     touchedRef.current.add(snapshot.movieId);
+    stamp(snapshot.movieId);
     // Writes the restored row back (or deletes it if the movie had no row).
     persist(snapshot.movieId, snapshot.previous);
     undoRef.current = null;
     setLastRating(null);
-  }, [commit, persist]);
+  }, [commit, persist, stamp]);
 
   const toggleWatched = useCallback(
     (movieId: number) => {
@@ -353,6 +382,7 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
     () => ({
       userMovies,
       getUserMovie,
+      getUpdatedAt,
       setRating,
       removeRating,
       undoLastRating,
@@ -369,6 +399,7 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
     [
       userMovies,
       getUserMovie,
+      getUpdatedAt,
       setRating,
       removeRating,
       undoLastRating,
