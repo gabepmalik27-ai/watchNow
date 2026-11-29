@@ -12,7 +12,7 @@ import {
 } from "@/lib/recommender";
 import { FOR_YOU_LIMIT, RECOMMEND_RESULT_COUNT } from "@/lib/recommender/constants";
 import { createSupabaseServerClient, getCatalogClient } from "@/lib/supabase-server";
-import type { RecMovie, RecUserRow } from "@/types/movie";
+import type { RecMovie, RecUserRow, UserPreferences } from "@/types/movie";
 
 /**
  * Server entry point for recommendations: loads inputs, runs the pure
@@ -24,7 +24,18 @@ const getPool = unstable_cache(() => fetchPool(getCatalogClient()), ["rec-pool-v
   revalidate: 86400,
 });
 
-type UserInputs = { rows: RecUserRow[]; userFeatures: RecMovie[]; pool: RecMovie[] };
+type UserInputs = {
+  rows: RecUserRow[];
+  userFeatures: RecMovie[];
+  pool: RecMovie[];
+  preferences: UserPreferences | null;
+};
+
+/**
+ * PostgREST/Postgres codes for "the table doesn't exist": migration 0007 not
+ * run yet. Recommendations then work exactly as before instead of failing.
+ */
+const MISSING_TABLE_CODES = new Set(["42P01", "PGRST205"]);
 
 /** The signed-in user's rows (RLS-limited) plus the pool; null when signed out. */
 async function loadInputs(): Promise<UserInputs | null> {
@@ -32,13 +43,21 @@ async function loadInputs(): Promise<UserInputs | null> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return null;
 
-  const [pool, rowsResult] = await Promise.all([
+  const [pool, rowsResult, prefsResult] = await Promise.all([
     getPool(),
     supabase
       .from("user_movies")
       .select("movie_id, watched, rating, on_watchlist, not_interested, updated_at"),
+    supabase
+      .from("user_preferences")
+      .select("liked_genres, disliked_genres, favorite_directors, favorite_actors, movie_types")
+      .maybeSingle(),
   ]);
   if (rowsResult.error) throw new Error(`user_movies query failed: ${rowsResult.error.message}`);
+  if (prefsResult.error && !MISSING_TABLE_CODES.has(prefsResult.error.code)) {
+    throw new Error(`user_preferences query failed: ${prefsResult.error.message}`);
+  }
+  const preferences: UserPreferences | null = prefsResult.error ? null : prefsResult.data;
   const rows: RecUserRow[] = rowsResult.data.map((row) => ({
     ...row,
     rating: row.rating === null ? null : Number(row.rating),
@@ -47,7 +66,7 @@ async function loadInputs(): Promise<UserInputs | null> {
   const inPool = new Set(pool.map((m) => m.id));
   const missing = rows.map((r) => r.movie_id).filter((id) => !inPool.has(id));
   const userFeatures = await fetchFeatureMovies(getCatalogClient(), missing);
-  return { rows, userFeatures, pool };
+  return { rows, userFeatures, pool, preferences };
 }
 
 /** Swaps each result's movie id for its full catalog row (overview, posters). */

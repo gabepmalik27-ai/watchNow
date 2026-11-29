@@ -178,7 +178,14 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
         {activeTab === "overview" ? (
           <div className="flex flex-col gap-10">
             {loaded ? <PersonalizePrompt ratedCount={ratedCount} /> : null}
-            {debug ? <DiagnosticsPanel diagnostics={debug.diagnostics} calibration={debug.calibration} /> : null}
+            {debug ? (
+              <DiagnosticsPanel
+                diagnostics={debug.diagnostics}
+                calibration={debug.calibration}
+                profile={debug.profile}
+                preferences={debug.preferences}
+              />
+            ) : null}
             {topPick ? (
               <>
                 <FeaturedPick movie={topPick.movie} reason={topPick.reason} eyebrow="Your #1 pick" />

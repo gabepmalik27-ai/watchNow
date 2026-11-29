@@ -8,6 +8,7 @@ import {
   MU_PRIOR,
   MU_PRIOR_COUNT,
   RECENCY_HALF_LIFE_DAYS,
+  STATED_PSEUDO_COUNT,
   SURPRISE_BETA,
   TOP_CAST_COUNT,
   WEIGHT_CLIP,
@@ -16,6 +17,7 @@ import {
   WEIGHT_WATCHLIST,
 } from "@/lib/recommender/constants";
 import { crowdScore, surpriseOffset } from "@/lib/recommender/features";
+import type { StatedTrait } from "@/lib/recommender/preferences";
 import type { RecMovie, RecUserRow } from "@/types/movie";
 
 export type TraitType = "keyword" | "genre" | "director" | "cast";
@@ -33,6 +35,16 @@ export type Anchor = {
   reputation: number | null;
 };
 
+/** A stated trait with what it did to the affinity (?debug=1). */
+export type StatedDetail = StatedTrait & {
+  /** How many of the user's own weighted movies carry this trait. */
+  observed: number;
+  /** The trait's final affinity A. */
+  affinity: number;
+  /** The stated part of A: STATED_PSEUDO_COUNT·P / denominator. Shrinks as observed grows. */
+  statedPart: number;
+};
+
 export type TasteProfile = {
   /** The user's mean rating, shrunk toward MU_PRIOR. */
   mu: number;
@@ -44,6 +56,8 @@ export type TasteProfile = {
   anchors: readonly Anchor[];
   /** Mean popularity percentile of positively weighted movies. */
   pUser: number;
+  /** Stated preferences folded into the affinities; empty when none. */
+  stated: readonly StatedDetail[];
 };
 
 /** mu = (Σr + MU_PRIOR·MU_PRIOR_COUNT) / (n + MU_PRIOR_COUNT). */
@@ -117,6 +131,12 @@ export function buildProfile(
   now: Date,
   /** C, the pool's mean vote_average: catalog_avg = C. */
   poolMean: number,
+  /**
+   * Stated preferences (preferences.ts). Each adds STATED_PSEUDO_COUNT
+   * pseudo-movies of weight P to its trait: A = (Σw + 2P) / (count + 2 + 2).
+   * Empty = exactly the behavior without preferences.
+   */
+  stated: readonly StatedTrait[] = [],
 ): TasteProfile {
   // Sort so floating-point sums happen in the same order for the same inputs.
   const sorted = [...rows].sort((a, b) => a.movie_id - b.movie_id);
@@ -183,6 +203,14 @@ export function buildProfile(
     }
   }
 
+  // Observed counts before the stated pseudo-movies are added (for debug).
+  const observed = stated.map((trait) => counts[trait.type].get(trait.value) ?? 0);
+  for (const trait of stated) {
+    const { type, value, weight } = trait;
+    sums[type].set(value, (sums[type].get(value) ?? 0) + STATED_PSEUDO_COUNT * weight);
+    counts[type].set(value, (counts[type].get(value) ?? 0) + STATED_PSEUDO_COUNT);
+  }
+
   const affinity = Object.fromEntries(
     (Object.keys(sums) as TraitType[]).map((type) => [
       type,
@@ -202,7 +230,17 @@ export function buildProfile(
       ? DEFAULT_RARITY_PREFERENCE
       : positivePercentiles.reduce((total, p) => total + p, 0) / positivePercentiles.length;
 
-  return { mu, ratedCount: ratings.length, affinity, weights, anchors, pUser };
+  const statedDetails: StatedDetail[] = stated.map((trait, i) => {
+    const denominator = (counts[trait.type].get(trait.value) ?? 0) + AFFINITY_PSEUDO_COUNT;
+    return {
+      ...trait,
+      observed: observed[i],
+      affinity: affinity[trait.type].get(trait.value) ?? 0,
+      statedPart: (STATED_PSEUDO_COUNT * trait.weight) / denominator,
+    };
+  });
+
+  return { mu, ratedCount: ratings.length, affinity, weights, anchors, pUser, stated: statedDetails };
 }
 
 /** A genre → share map whose values sum to 1 (empty when there's nothing to describe). */
@@ -215,13 +253,16 @@ export type GenreMix = ReadonlyMap<string, number>;
  * their recommendations. A movie with k genres gives 1/k to each, times the
  * same recency decay as the profile. The result is smoothed:
  * p = (1 − CALIBRATION_SMOOTHING)·p + CALIBRATION_SMOOTHING·uniform over poolGenres.
- * Empty when no watched movie has genres.
+ * Each liked stated genre adds STATED_PSEUDO_COUNT credit, as if the user had
+ * watched that many single-genre movies; disliked genres add none.
+ * Empty when no watched movie (or liked genre) has genres.
  */
 export function genreTarget(
   rows: readonly RecUserRow[],
   featuresById: ReadonlyMap<number, RecMovie>,
   now: Date,
   poolGenres: readonly string[],
+  stated: readonly StatedTrait[] = [],
 ): GenreMix {
   const sorted = [...rows].sort((a, b) => a.movie_id - b.movie_id);
   const credits = new Map<string, number>();
@@ -235,6 +276,11 @@ export function genreTarget(
     const share = recencyDecay(row.updated_at, now) / genres.length;
     for (const genre of genres) credits.set(genre, (credits.get(genre) ?? 0) + share);
     total += share * genres.length;
+  }
+  for (const trait of stated) {
+    if (trait.type !== "genre" || trait.weight <= 0) continue;
+    credits.set(trait.value, (credits.get(trait.value) ?? 0) + STATED_PSEUDO_COUNT);
+    total += STATED_PSEUDO_COUNT;
   }
   if (total === 0) return new Map();
 

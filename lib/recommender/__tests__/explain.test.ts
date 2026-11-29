@@ -42,6 +42,7 @@ function scored(
       coldStart,
       popularityPercentile: 0.5,
       rarityTarget: 0.5,
+      stated: [],
     },
   };
 }

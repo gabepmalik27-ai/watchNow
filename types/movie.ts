@@ -59,6 +59,25 @@ export type UserMovieRow = UserMovie & {
   updated_at: string; // ISO timestamp
 };
 
+/**
+ * What a user says they like (supabase/migrations/0007_user_preferences.sql).
+ * Names are matched to the catalog case-insensitively; movie_types are
+ * MOVIE_TYPES keys from lib/recommender/constants.ts.
+ */
+export type UserPreferences = {
+  liked_genres: string[];
+  disliked_genres: string[];
+  favorite_directors: string[];
+  favorite_actors: string[];
+  movie_types: string[];
+};
+
+/** One row of public.user_preferences. */
+export type UserPreferencesRow = UserPreferences & {
+  user_id: string; // auth.users id
+  updated_at: string; // ISO timestamp
+};
+
 /** One row of public.profiles (supabase/migrations/0002_accounts.sql). */
 export type Profile = {
   id: string; // auth.users id
