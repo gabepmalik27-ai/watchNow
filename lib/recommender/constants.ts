@@ -63,6 +63,100 @@ export const TOP_CAST_COUNT = 3;
 /** pUser when the user has no positively weighted movies. */
 export const DEFAULT_RARITY_PREFERENCE = 0.5;
 
+// ─── Stated preferences (preferences.ts) ────────────────────────────────────
+
+/**
+ * Each stated preference (a liked or disliked genre, a favorite director or
+ * actor, a movie type) counts as this many pseudo-movies in that trait's
+ * affinity: A[t] = (Σw + STATED_PSEUDO_COUNT·P) / (count + AFFINITY_PSEUDO_COUNT + STATED_PSEUDO_COUNT).
+ * A brand-new user who likes Sci-Fi gets A = 2·2 / 4 = 1.0; after 10 rated
+ * sci-fi films the stated part is only 4 / 14 of the total, so behavior wins.
+ */
+export const STATED_PSEUDO_COUNT = 2;
+/** P for a liked genre, favorite director/actor or movie type: like a rating 2 above your baseline. */
+export const STATED_LIKE_WEIGHT = 2.0;
+/** P for a disliked genre: as strong as "not interested" (WEIGHT_NOT_INTERESTED). */
+export const STATED_DISLIKE_WEIGHT = -2.0;
+/** Most entries kept per preference list (the migration enforces the same cap). */
+export const STATED_MAX_PER_LIST = 20;
+
+export const MOVIE_TYPES = [
+  "Feel-good",
+  "Mind-bending",
+  "True stories",
+  "Superhero",
+  "Dark comedy",
+  "Coming-of-age",
+  "Heist & crime",
+  "Dystopian",
+  "Animated",
+  "Book adaptations",
+] as const;
+export type MovieType = (typeof MOVIE_TYPES)[number];
+
+export type MovieTypeProfile = {
+  /** Lowercase TMDB keyword names; each becomes a liked keyword trait. */
+  keywords: readonly string[];
+  /** Genres that become liked genre traits. */
+  genres: readonly string[];
+  /** Completes "You said you like …". */
+  reasonLabel: string;
+};
+
+/** Movie types are bundles of TMDB keywords (and a genre for Animated), like the Mood chips. */
+export const MOVIE_TYPE_PROFILES: Readonly<Record<MovieType, MovieTypeProfile>> = {
+  "Feel-good": {
+    keywords: ["feel-good", "heartwarming", "uplifting", "friendship"],
+    genres: [],
+    reasonLabel: "feel-good movies",
+  },
+  "Mind-bending": {
+    keywords: ["twist ending", "plot twist", "time travel", "dream", "alternate reality", "time loop", "nonlinear timeline"],
+    genres: [],
+    reasonLabel: "mind-bending movies",
+  },
+  "True stories": {
+    keywords: ["based on true story", "biography", "historical figure", "based on real person"],
+    genres: [],
+    reasonLabel: "true stories",
+  },
+  Superhero: {
+    keywords: ["superhero", "based on comic", "superhero team", "super power"],
+    genres: [],
+    reasonLabel: "superhero movies",
+  },
+  "Dark comedy": {
+    keywords: ["dark comedy", "black comedy", "satire"],
+    genres: [],
+    reasonLabel: "dark comedies",
+  },
+  "Coming-of-age": {
+    keywords: ["coming of age", "teenager", "high school", "growing up"],
+    genres: [],
+    reasonLabel: "coming-of-age stories",
+  },
+  "Heist & crime": {
+    keywords: ["heist", "bank robbery", "gangster", "organized crime", "con artist"],
+    genres: [],
+    reasonLabel: "heist and crime movies",
+  },
+  Dystopian: {
+    keywords: ["dystopia", "post-apocalyptic future", "totalitarian regime", "rebellion"],
+    genres: [],
+    reasonLabel: "dystopian movies",
+  },
+  Animated: {
+    keywords: [],
+    genres: ["Animation"],
+    reasonLabel: "animated movies",
+  },
+  "Book adaptations": {
+    keywords: ["based on novel or book", "based on young adult novel"],
+    genres: [],
+    reasonLabel: "book adaptations",
+  },
+};
+
 // ─── Candidate features (features.ts) ───────────────────────────────────────
 
 /** m in the Bayesian weighted rating: votes needed before R counts as much as the pool mean. */

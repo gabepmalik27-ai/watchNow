@@ -29,7 +29,8 @@ import {
 } from "@/lib/recommender/features";
 import { buildProfile, movieTraits } from "@/lib/recommender/profile";
 import type { Database } from "@/types/database";
-import type { RecMovie, RecUserRow } from "@/types/movie";
+import { EMPTY_PREFERENCES } from "@/lib/recommender/preferences";
+import type { RecMovie, RecUserRow, UserPreferences } from "@/types/movie";
 
 const TOP_N = 10;
 /** The calibrated list length For You uses; the genre-mix report covers this many. */
@@ -49,6 +50,8 @@ type Persona = {
   gated?: boolean;
   /** Prints how its recommended comedies relate to its liked vs disliked ones. */
   pickyReport?: boolean;
+  /** Stated preferences (user_preferences); the six original personas have none. */
+  preferences?: Partial<UserPreferences>;
 };
 
 const PERSONAS: Persona[] = [
@@ -196,6 +199,20 @@ const PERSONAS: Persona[] = [
       [45243, "The Hangover Part II", 3],
       [302699, "Central Intelligence", 4],
     ],
+  },
+  {
+    // A brand-new user who has rated nothing but filled in preferences: the
+    // cold-start case stated preferences exist for. Its top 10 must contain
+    // no disliked genre and should mostly match what it stated.
+    name: "New user, preferences only",
+    gated: false,
+    ratings: [],
+    preferences: {
+      liked_genres: ["Science Fiction", "Thriller"],
+      disliked_genres: ["Horror"],
+      favorite_directors: ["Denis Villeneuve"],
+      movie_types: ["Mind-bending"],
+    },
   },
 ];
 
@@ -421,11 +438,34 @@ async function main() {
     const rows = rowsFor(persona);
     // Greedy calibration doesn't depend on the list length, so the top 10 of
     // a 20-item run is exactly the 10-item list.
-    const full = rankForYou({ pool, rows, userFeatures, now: NOW, limit: MIX_N });
+    const preferences = persona.preferences ? { ...EMPTY_PREFERENCES, ...persona.preferences } : null;
+    const full = rankForYou({ pool, rows, userFeatures, now: NOW, limit: MIX_N, preferences });
     const { coldStart, calibration } = full;
     const results = full.results.slice(0, TOP_N);
-    console.log(`\n## ${persona.name}${coldStart ? " (cold start)" : ""}`);
+    console.log(
+      `\n## ${persona.name}${coldStart ? " (cold start)" : ""}${full.preferences?.preferencesOnly ? " (preferences only)" : ""}`,
+    );
+    if (full.preferences) {
+      const p = full.preferences;
+      console.log(
+        `  stated: ${p.traits.length} traits matched${p.unmatched.length ? `, not found: ${p.unmatched.join("; ")}` : ""}` +
+          `${p.droppedFeatures.length ? `; no signal for ${p.droppedFeatures.join(", ")}` : ""}`,
+      );
+      for (const t of p.traits.filter((t) => t.type !== "keyword")) {
+        console.log(`    ${t.source} ${t.type}:${t.value} P ${t.weight} seen ${t.observed} → A ${f3(t.affinity)}`);
+      }
+    }
     results.forEach((r, i) => printResult(i + 1, r, features));
+    if (preferences) {
+      const disliked = new Set(preferences.disliked_genres);
+      const hits = results.filter((r) => r.breakdown.stated.some((t) => t.weight > 0)).length;
+      const bad = results.filter((r) => features.get(r.movieId)?.genres.some((g) => disliked.has(g)));
+      if (bad.length > 0) failed = true;
+      console.log(
+        `  → ${hits}/${results.length} match a stated like · disliked genres in top ${TOP_N}: ${bad.length}` +
+          `${bad.length ? ` FAIL (${bad.map((r) => r.title).join(", ")})` : " ok"}`,
+      );
+    }
     const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
     console.log(
       `  → mean popularity pct ${f3(mean(results.map((r) => r.breakdown.popularityPercentile)))}` +

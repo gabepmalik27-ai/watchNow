@@ -1,6 +1,6 @@
 # How WatchNow recommends movies
 
-WatchNow's recommender is **content-based** and **deterministic**. It learns what a user likes from the movies they have rated, watched, watchlisted or dismissed, and scores every candidate by how much it shares with those movies: keywords, genres, director and cast. It also folds in overall quality and how mainstream or niche the user's taste is.
+WatchNow's recommender is **content-based** and **deterministic**. It learns what a user likes from the movies they have rated, watched, watchlisted or dismissed, and scores every candidate by how much it shares with those movies: keywords, genres, director and cast. It also folds in what the user *says* they like (stated preferences), overall quality, and how mainstream or niche the user's taste is.
 
 No LLM is involved, and no other user's data is read. The same inputs always produce the same output.
 
@@ -54,6 +54,26 @@ TMDB's `vote_average` is already 0–10, so crowd scores and user ratings share 
    - **Genres skip negative weights** (`GENRE_NEGATIVE_LEARNING = false`): a movie with `w < 0` adds nothing to a genre's sum *or* its count. Keywords, director and cast still learn from it fully. See [Volume decides how much, ratings decide which kind](#volume-decides-how-much-ratings-decide-which-kind).
 7. **Measure how mainstream you are.** `pUser` is the average popularity percentile (0 = least popular, 1 = most popular in the pool) of the movies you weighted positively. It's 0.5 if there are none.
 
+### Step 1b: Fold in stated preferences
+
+Users can say what they like in `public.user_preferences` (migration `0007_user_preferences.sql`, one row per user, RLS): liked genres, disliked genres, favorite directors, favorite actors and movie types. Code: `lib/recommender/preferences.ts`.
+
+1. **Match names to the catalog.** Each entry is matched case-insensitively against the genres, directors and top-3 cast of the pool (plus the user's own movies), so "science fiction" finds Science Fiction. Anything that matches nothing is listed under "Not found in the catalog" in `?debug=1` and otherwise ignored.
+2. **Movie types are keyword bundles**, like the Mood chips (`MOVIE_TYPE_PROFILES`). "Mind-bending" becomes liked keywords *twist ending, plot twist, time travel, dream, alternate reality, time loop, nonlinear timeline*; "Animated" becomes the liked genre Animation.
+3. **Each preference is two pretend movies.** A preference with weight `P` (+2 for a like, −2 for a disliked genre) is added to its trait's affinity as `STATED_PSEUDO_COUNT = 2` pseudo-movies:
+
+   `A[trait] = (sum of w over your movies with that trait + 2·P) / (number of those movies + 2 + 2)`
+
+   - A brand-new user who likes Science Fiction: `A = (0 + 4) / 4 = 1.0`.
+   - After 10 sci-fi films rated at `w = 1`: `A = (10 + 4) / 14 = 1.0`, but the stated part is only `4 / 14 = 0.29`. Behavior takes over and the preference fades without any extra rule.
+   - If you say you love a director and then rate their films badly, the ratings win the same way.
+   - A disliked genre does lower genre affinity, even though disliked *movies* don't (`GENRE_NEGATIVE_LEARNING`). "I don't want horror" is explicit; a 2/10 horror film is not.
+   - If the same trait is named twice, a dislike wins, then director, actor, liked genre, movie type. Likes don't stack.
+   - Stated actors get the full `P`, not `CAST_WEIGHT × P`: you named them on purpose.
+4. **Cold start changes.** With fewer than 3 ratings but some preferences, personalization stays on ("preferences only"). Personal features with no stated signal are dropped and the rest renormalized: a user who only picked genres is scored on genre, quality and rarity.
+5. **Calibration** counts each liked genre as 2 watched single-genre movies, so a new user's list is balanced across the genres they picked, and an established user's target leans slightly toward them.
+6. **No preferences = no change.** With an empty or missing row, every number is identical to before (a unit test checks it), so `npm run eval` on the original six personas cannot move. If migration 0007 hasn't been run, the app treats every user as having no preferences instead of failing.
+
 ### Step 2: Score each candidate
 
 **Candidates** are the 2000 most-voted movies in the catalog, minus anything the user rated, watched, watchlisted or dismissed.
@@ -83,7 +103,7 @@ For each candidate:
 | rarity | 0.10 | 0.10 |
 
 - **Rarity target:** `pUser` on For You. On Recommend it's `1 − discovery/100`, so Safe Pick aims at the most popular movies and Surprise Me at the least popular.
-- **Cold start.** With fewer than 3 ratings there is no taste to match yet. keyword, genre and people drop to 0 and the rest are scaled back up to sum to 1. For You becomes 0.60 quality + 0.40 rarity.
+- **Cold start.** With fewer than 3 ratings and no stated preferences there is no taste to match yet. keyword, genre and people drop to 0 and the rest are scaled back up to sum to 1. For You becomes 0.60 quality + 0.40 rarity. With stated preferences, only the personal features they give no signal for are dropped (Step 1b).
 - **No context.** On Recommend with no mood or experience chosen, context drops to 0 and is redistributed the same way.
 - **Ties:** sorted by score, then quality, then movie id, so equal scores always come out in the same order.
 - **Diversity:** For You and Home show at most 2 movies per director. Lower-ranked movies fill the gaps.
@@ -109,11 +129,15 @@ For each candidate:
 The first rule that applies wins:
 
 1. **Context outweighs taste.** If context contributed at least as much as keyword + genre + people combined, show the chosen context, e.g. "Under 90 min · Funny".
-2. **Cold start:** "Popular and highly rated".
-3. **Best anchor.** Among the movies you rated above your baseline, find the one sharing the most positively-scored keywords and genres with the candidate.
+2. **A stated favorite person** (director first, then actor) is in the movie: "You said you like Denis Villeneuve".
+3. **Cold start:** "Popular and highly rated".
+4. **Best anchor.** Among the movies you rated above your baseline, find the one sharing the most positively-scored keywords and genres with the candidate.
    - If you rated it at least 2 points above its crowd score **and** its reputation is below the catalog average (an under-appreciated film you loved), show "You rated {title} higher than most viewers".
    - Otherwise show "Because you loved {title}: {its two best shared keywords}", padded with shared genres if needed.
-4. **Fallback:** "Matches your taste for {your best-liked genre on this movie}", or the cold-start text if there is none.
+5. **A stated movie type, then a liked genre**, when no anchor applies: "You said you like mind-bending movies".
+6. **Fallback:** "Matches your taste for {your best-liked genre on this movie}", or the cold-start text if there is none.
+
+Rules 2 and 5 only fire for users with stated preferences.
 
 ### Step 5: Calibrate the genre mix
 
@@ -122,6 +146,8 @@ Scoring ranks movies one at a time, so a list can drift into whatever genre scor
 ### Explanations and debugging
 
 Every result also carries its full score breakdown. Open Recommend with `?debug=1` to see it under each result.
+
+With `?debug=1`, each result also lists the stated preferences it matches, and the panel above the results shows your average rating (`mu`), how many movies you rated, and a **Stated preferences** table: every matched preference, its `P`, how many of your movies carry the trait, its final affinity and the stated part of it. Entries the catalog didn't recognize are listed below the table.
 
 Every list also carries `diagnostics`: how many results were requested and returned, the pool size, and where the rest went (already rated/watched/watchlisted/dismissed, outside the time filter, skipped by the director cap, missing from the catalog). `?debug=1` on Recommend and on For You shows it, so a short list explains itself.
 
@@ -198,6 +224,10 @@ The recommended comedies look like the loved ones, not the panned ones. Against 
 | `WEIGHT_CLIP` | 3.0 | Doubled from 1.5. Weights are clamped to ±3 after decay. Two points above the baseline (+2) passes untouched, and so do the fixed signals (±2, +1, +0.6). Only outliers are cut: a 2/10 from someone whose baseline is 8+ would otherwise be −6 or worse and cancel three or more loved movies sharing a genre. With the clamp, the eval's sci-fi persona keeps a positive Science Fiction affinity (0.44 instead of 0.18). |
 | `RECENCY_HALF_LIFE_DAYS` | 180 | Taste drifts slowly. Six months keeps last year's favourites relevant while letting this month's ratings lead. |
 | `GENRE_NEGATIVE_LEARNING` | false | Genre affinity learns from volume; dislikes teach keywords, directors and cast instead. See [Volume decides how much, ratings decide which kind](#volume-decides-how-much-ratings-decide-which-kind). |
+| `STATED_PSEUDO_COUNT` | 2 | A stated preference is worth two movies: enough to personalize a brand-new user (A = 1.0 with nothing rated), small enough that ten rated movies with the trait outweigh it about 2.5 to 1. Matches `AFFINITY_PSEUDO_COUNT` and `MU_PRIOR_COUNT`, the other "how much is a prior worth" numbers. |
+| `STATED_LIKE_WEIGHT` / `STATED_DISLIKE_WEIGHT` | +2 / −2 | A like counts like a movie rated 2 above your baseline; a disliked genre as strongly as "not interested" (`WEIGHT_NOT_INTERESTED`). Both sit inside `WEIGHT_CLIP`. |
+| `STATED_MAX_PER_LIST` | 20 | Keeps a preference list from turning into a catalog; the migration enforces the same cap. |
+| `MOVIE_TYPE_PROFILES` | 10 types | Keyword bundles in TMDB's own keyword names (lowercase), like `MOOD_PROFILES`. The migration's check constraint lists the same 10 names. |
 | `AFFINITY_PSEUDO_COUNT` | 2 | The same idea as the mean prior: a trait seen in one movie gets 1/3 of that movie's weight, not all of it, so single coincidences don't dominate. |
 | `CAST_WEIGHT` | 0.5 | Actors appear in very different films, so sharing an actor says less about a movie than sharing a director or keyword. |
 | `TOP_CAST_COUNT` | 3 | Leads shape a film; the 5th-billed actor rarely does. |
@@ -350,10 +380,12 @@ Interstellar's reputation is +1.46, well above average, so the crowd-gap wording
   - result diagnostics (excluded, time filter, director cap), and a larger limit extending the same list
   - calibration: the target from 30 comedies + 10 crime films, a disliked comedy still raising comedy's target, a 20-item list landing at 0.75 ± 0.1 comedy, λ = 0 equal to score order, and determinism on shuffled input
   - genre learning from volume: three 2/10 comedies don't lower Comedy affinity or its calibration share, but do push their keywords and director negative
+  - stated preferences (`preferences.test.ts`): empty or missing preferences give identical output; a liked genre personalizes a new user; the stated part fades as ratings grow (exactly 4/14 after 10); a disliked genre pushes it down; favorite director/actor and movie-type reasons; unknown names reported; dislike-wins and determinism; liked genres in the calibration target
 - **`npm run eval`:** six personas on real catalog ids:
   - sci-fi, comedy/animation and horror/thriller (10 ratings each)
   - a contrarian who rates six acclaimed classics 6/10 and six cult films 10/10
   - "Comedy 30 / Crime 10": 40 watched movies, 14 of them rated
   - "Picky comedy fan": 24 comedies, half loved and half panned
+  - "New user, preferences only": nothing rated, Sci-Fi + Thriller liked, Horror disliked, Denis Villeneuve, Mind-bending. It fails if a disliked genre reaches its top 10
 
   It prints each top 10 with breakdowns, reasons, mean popularity and mean quality, and each top 20's genre mix (target, score order, calibrated) with L1. For the picky fan it also reports how the recommended comedies relate to the loved vs panned ones. It fails if any two of the first four lists share more than 2 titles; the two comedy-heavy personas are meant to resemble the comedy persona, so they aren't gated. As of 2026-10-15 the overlap is 0 for every gated pair. `--json=<path>` writes the lists for before/after comparisons.

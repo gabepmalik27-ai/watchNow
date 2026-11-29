@@ -11,6 +11,7 @@ import {
   rawMatches,
   type RawMatches,
 } from "@/lib/recommender/features";
+import { statedHits, type StatedTrait } from "@/lib/recommender/preferences";
 import type { TasteProfile } from "@/lib/recommender/profile";
 import type { RecMovie } from "@/types/movie";
 
@@ -31,6 +32,8 @@ export type ScoreBreakdown = {
   popularityPercentile: number;
   /** The rarity target the percentile was compared with. */
   rarityTarget: number;
+  /** Stated preferences this movie matches (empty when the user stated none). */
+  stated: StatedTrait[];
 };
 
 export type ScoredCandidate = {
@@ -39,19 +42,21 @@ export type ScoredCandidate = {
 };
 
 /**
- * Zeroes the personal features during cold start and the context feature
- * when no context is chosen, then divides by the remaining sum so the
+ * Zeroes the personal features during cold start, the context feature when
+ * no context is chosen, and any feature listed in `unavailable` (a personal
+ * feature with no signal yet), then divides by the remaining sum so the
  * weights add up to 1.
  */
 export function effectiveWeights(
   base: WeightSet,
-  options: { coldStart: boolean; hasContext: boolean },
+  options: { coldStart: boolean; hasContext: boolean; unavailable?: readonly FeatureName[] },
 ): WeightSet {
   const kept = Object.fromEntries(
     FEATURES.map((feature) => {
       const dropped =
         (options.coldStart && PERSONAL_FEATURES.includes(feature)) ||
-        (feature === "context" && !options.hasContext);
+        (feature === "context" && !options.hasContext) ||
+        (options.unavailable?.includes(feature) ?? false);
       return [feature, dropped ? 0 : base[feature]];
     }),
   ) as Record<FeatureName, number>;
@@ -117,6 +122,7 @@ export function scoreCandidates(options: ScoreOptions): ScoredCandidate[] {
         coldStart: options.coldStart,
         popularityPercentile: percentile,
         rarityTarget: options.rarityTarget,
+        stated: statedHits(movie, profile.stated),
       },
     };
   });

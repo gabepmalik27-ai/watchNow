@@ -1,4 +1,4 @@
-import type { Movie, Profile, SearchResult, UserMovieRow } from "@/types/movie";
+import type { Movie, Profile, SearchResult, UserMovieRow, UserPreferencesRow } from "@/types/movie";
 
 /**
  * Hand-written Supabase schema type for the tables WatchNow uses. Keeps
@@ -10,6 +10,9 @@ export type MovieInsert = Omit<Movie, "release_year" | "tmdb_synced_at"> & {
 };
 
 export type UserMovieInsert = Omit<UserMovieRow, "updated_at"> & { updated_at?: string };
+
+export type UserPreferencesInsert = Pick<UserPreferencesRow, "user_id"> &
+  Partial<Omit<UserPreferencesRow, "user_id">>;
 
 export type Database = {
   public: {
@@ -30,6 +33,12 @@ export type Database = {
         Row: UserMovieRow;
         Insert: UserMovieInsert;
         Update: Partial<UserMovieInsert>;
+        Relationships: [];
+      };
+      user_preferences: {
+        Row: UserPreferencesRow;
+        Insert: UserPreferencesInsert;
+        Update: Partial<UserPreferencesInsert>;
         Relationships: [];
       };
     };

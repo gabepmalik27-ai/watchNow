@@ -5,7 +5,9 @@ import {
   COLD_START_MIN_RATINGS,
   FOR_YOU_WEIGHTS,
   MAX_PER_DIRECTOR,
+  PERSONAL_FEATURES,
   RECOMMEND_WEIGHTS,
+  type FeatureName,
 } from "@/lib/recommender/constants";
 import {
   contextMatch,
@@ -16,10 +18,12 @@ import {
 } from "@/lib/recommender/context";
 import { explain } from "@/lib/recommender/explain";
 import { makePercentile, meanVoteAverage } from "@/lib/recommender/features";
+import { isEmptyPreferences, resolvePreferences, type StatedTrait } from "@/lib/recommender/preferences";
 import {
   buildProfile,
   genreTarget,
   type GenreMix,
+  type StatedDetail,
   type TasteProfile,
 } from "@/lib/recommender/profile";
 import {
@@ -29,7 +33,7 @@ import {
   type ScoreBreakdown,
   type ScoredCandidate,
 } from "@/lib/recommender/score";
-import type { CatalogMovie, RecMovie, RecUserRow } from "@/types/movie";
+import type { CatalogMovie, RecMovie, RecUserRow, UserPreferences } from "@/types/movie";
 
 export type { RecommendContext } from "@/lib/recommender/context";
 export type { ScoreBreakdown } from "@/lib/recommender/score";
@@ -76,12 +80,36 @@ export type CalibrationInfo = {
   l1After: number;
 };
 
+/** What the stated preferences did (?debug=1); null when the user stated none. */
+export type PreferencesInfo = {
+  /** Each matched preference, its observed count, final affinity and stated part. */
+  traits: StatedDetail[];
+  /** Entries that matched nothing in the catalog. */
+  unmatched: string[];
+  /** Fewer than COLD_START_MIN_RATINGS ratings: personalization runs on preferences alone. */
+  preferencesOnly: boolean;
+  /** Personal features with no stated signal, dropped while preferencesOnly. */
+  droppedFeatures: FeatureName[];
+};
+
+/** The user's baseline numbers (?debug=1). */
+export type ProfileSummary = {
+  /** The user's average rating, shrunk toward MU_PRIOR. */
+  mu: number;
+  ratedCount: number;
+  /** How mainstream their liked movies are (0 = niche, 1 = most popular). */
+  pUser: number;
+};
+
 export type RecommendationSet = {
   results: Recommendation[];
+  /** True when personalization is off: < COLD_START_MIN_RATINGS ratings and no stated preferences. */
   coldStart: boolean;
   ratedCount: number;
   diagnostics: RankDiagnostics;
   calibration: CalibrationInfo | null;
+  profile: ProfileSummary;
+  preferences: PreferencesInfo | null;
 };
 
 type RankInput = {
@@ -92,6 +120,8 @@ type RankInput = {
   userFeatures: readonly RecMovie[];
   now: Date;
   limit: number;
+  /** What the user says they like; null/omitted = learn from rows only. */
+  preferences?: UserPreferences | null;
 };
 
 /** Anything the user has rated, watched, watchlisted or dismissed. */
@@ -103,20 +133,39 @@ function excludedIds(rows: readonly RecUserRow[]): Set<number> {
   );
 }
 
+/** Personal features with no stated trait to learn from. */
+function featuresWithoutSignal(traits: readonly StatedTrait[]): FeatureName[] {
+  const has = (types: readonly string[]) => traits.some((t) => types.includes(t.type));
+  const signal: Record<string, boolean> = {
+    keyword: has(["keyword"]),
+    genre: has(["genre"]),
+    people: has(["director", "cast"]),
+  };
+  return PERSONAL_FEATURES.filter((feature) => !signal[feature]);
+}
+
 function prepare(input: RankInput) {
   const featuresById = new Map<number, RecMovie>();
   for (const movie of input.userFeatures) featuresById.set(movie.id, movie);
   for (const movie of input.pool) featuresById.set(movie.id, movie);
   const popularityPercentile = makePercentile(input.pool.map((m) => m.popularity));
   const poolMean = meanVoteAverage(input.pool);
-  const profile = buildProfile(input.rows, featuresById, popularityPercentile, input.now, poolMean);
+  // Names resolve against every movie we have features for, sorted by id.
+  const known = [...featuresById.values()].sort((a, b) => a.id - b.id);
+  const resolved = resolvePreferences(input.preferences, known);
+  const stated = resolved.traits;
+  const profile = buildProfile(input.rows, featuresById, popularityPercentile, input.now, poolMean, stated);
   const poolGenres = [...new Set(input.pool.flatMap((m) => m.genres))].sort();
-  const target = genreTarget(input.rows, featuresById, input.now, poolGenres);
+  const target = genreTarget(input.rows, featuresById, input.now, poolGenres, stated);
   const excluded = excludedIds(input.rows);
   // Sorted by id so the result never depends on the order the pool arrived in.
   const candidates = input.pool
     .filter((movie) => !excluded.has(movie.id))
     .sort((a, b) => a.id - b.id);
+  const fewRatings = profile.ratedCount < COLD_START_MIN_RATINGS;
+  const preferencesOnly = fewRatings && stated.length > 0;
+  const droppedFeatures = preferencesOnly ? featuresWithoutSignal(stated) : [];
+  const hasStated = !isEmptyPreferences(input.preferences);
   return {
     featuresById,
     popularityPercentile,
@@ -124,7 +173,13 @@ function prepare(input: RankInput) {
     candidates,
     poolMean,
     target,
-    coldStart: profile.ratedCount < COLD_START_MIN_RATINGS,
+    // Personalization is off only with few ratings AND nothing stated.
+    coldStart: fewRatings && stated.length === 0,
+    droppedFeatures,
+    summary: { mu: profile.mu, ratedCount: profile.ratedCount, pUser: profile.pUser },
+    preferencesInfo: hasStated
+      ? { traits: [...profile.stated], unmatched: resolved.unmatched, preferencesOnly, droppedFeatures }
+      : null,
   };
 }
 
@@ -183,7 +238,7 @@ export function rankForYou(input: RankInput): RecommendationSet {
     profile: prep.profile,
     popularityPercentile: prep.popularityPercentile,
     poolMean: prep.poolMean,
-    weights: effectiveWeights(FOR_YOU_WEIGHTS, { coldStart: prep.coldStart, hasContext: false }),
+    weights: effectiveWeights(FOR_YOU_WEIGHTS, { coldStart: prep.coldStart, hasContext: false , unavailable: prep.droppedFeatures }),
     coldStart: prep.coldStart,
     rarityTarget: prep.profile.pUser,
   });
@@ -207,6 +262,8 @@ export function rankForYou(input: RankInput): RecommendationSet {
       missingFromCatalog: 0,
     },
     calibration: top.calibration,
+    profile: prep.summary,
+    preferences: prep.preferencesInfo,
   };
 }
 
@@ -223,7 +280,7 @@ export function rankForContext(
     profile: prep.profile,
     popularityPercentile: prep.popularityPercentile,
     poolMean: prep.poolMean,
-    weights: effectiveWeights(RECOMMEND_WEIGHTS, { coldStart: prep.coldStart, hasContext }),
+    weights: effectiveWeights(RECOMMEND_WEIGHTS, { coldStart: prep.coldStart, hasContext , unavailable: prep.droppedFeatures }),
     coldStart: prep.coldStart,
     rarityTarget: rarityTargetFromDiscovery(context.discovery),
     contextMatch: hasContext ? (movie) => contextMatch(movie, context) : undefined,
@@ -249,6 +306,8 @@ export function rankForContext(
       missingFromCatalog: 0,
     },
     calibration: top.calibration,
+    profile: prep.summary,
+    preferences: prep.preferencesInfo,
   };
 }
 

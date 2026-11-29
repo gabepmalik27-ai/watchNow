@@ -12,6 +12,8 @@ import { cx } from "@/lib/cx";
 import { formatAudienceRating } from "@/lib/rating-scale";
 import type {
   CalibrationInfo,
+  PreferencesInfo,
+  ProfileSummary,
   RankDiagnostics,
   RecommendContext,
   RecommendationResponse,
@@ -173,6 +175,18 @@ function BreakdownPanel({ breakdown }: { breakdown: ScoreBreakdown }) {
         popularity pct {fmt(breakdown.popularityPercentile)} · target {fmt(breakdown.rarityTarget)}
         {breakdown.coldStart ? " · cold start" : ""}
       </p>
+      {breakdown.stated.length > 0 ? (
+        <p>
+          matches your stated preferences:{" "}
+          {[
+            ...new Set(
+              breakdown.stated.map(
+                (t) => `${t.source === "movie type" ? t.label : t.value} (${t.weight > 0 ? "+" : ""}${t.weight})`,
+              ),
+            ),
+          ].join(" · ")}
+        </p>
+      ) : null}
     </details>
   );
 }
@@ -188,6 +202,8 @@ type Status =
       page: number;
       diagnostics: RankDiagnostics;
       calibration: CalibrationInfo | null;
+      profile: ProfileSummary;
+      preferences: PreferencesInfo | null;
       /** The filters these results are for, so more picks extend the same list. */
       context: RecommendContext;
       /** False once the list hit RECOMMEND_MAX_RESULTS or came back short. */
@@ -248,6 +264,8 @@ export function RecommendClient({ debug }: RecommendClientProps) {
         page: 0,
         diagnostics: data.diagnostics,
         calibration: data.calibration,
+        profile: data.profile,
+        preferences: data.preferences,
         context,
         canFetchMore: data.results.length === PAGE && PAGE < RECOMMEND_MAX_RESULTS,
         loadingMore: false,
@@ -293,6 +311,8 @@ export function RecommendClient({ debug }: RecommendClientProps) {
         page: added.length > 0 ? next : 0,
         diagnostics: data.diagnostics,
         calibration: data.calibration,
+        profile: data.profile,
+        preferences: data.preferences,
         canFetchMore: data.results.length === count && count < RECOMMEND_MAX_RESULTS,
         loadingMore: false,
         moreError: false,
@@ -442,7 +462,14 @@ export function RecommendClient({ debug }: RecommendClientProps) {
                 Couldn&rsquo;t load more picks. Try again.
               </p>
             ) : null}
-            {debug ? <DiagnosticsPanel diagnostics={status.diagnostics} calibration={status.calibration} /> : null}
+            {debug ? (
+              <DiagnosticsPanel
+                diagnostics={status.diagnostics}
+                calibration={status.calibration}
+                profile={status.profile}
+                preferences={status.preferences}
+              />
+            ) : null}
 
             <FeaturedPick movie={featured.movie} reason={featured.reason} eyebrow="Tonight's pick" headingLevel="h3">
               {debug ? <BreakdownPanel breakdown={featured.breakdown} /> : null}
