@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PosterBlock } from "@/components/movie/PosterBlock";
+import { WhereToWatch } from "@/components/movie/WhereToWatch";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { RatingControl } from "@/components/ui/RatingControl";
 import { useAuth } from "@/lib/auth";
@@ -141,12 +142,13 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
               current.backdrop_path ? "-mt-24 tablet:-mt-40" : null,
             )}
           >
-            <div className="w-40 shrink-0 self-center tablet:w-56 tablet:self-start">
+            <div className="flex w-40 shrink-0 flex-col gap-4 self-center tablet:w-56 tablet:self-start">
               <PosterBlock
                 movie={current}
                 sizes="(min-width: 768px) 224px, 160px"
                 className="shadow-[0_16px_40px_-12px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
               />
+              <WhereToWatch movieId={current.id} title={current.title} />
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col gap-4">
