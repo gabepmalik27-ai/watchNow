@@ -78,15 +78,22 @@ function Body({ state, title }: { state: State; title: string }) {
 
   const { options } = state;
   if (!hasAnyWatchOption(options)) {
-    return <p className="text-xs text-muted">Not streaming in the US right now.</p>;
+    return <p className="text-xs text-muted">Not available to stream, rent or buy in the US right now.</p>;
   }
+  const onlyInTheaters =
+    options.in_theaters && options.stream.length + options.free.length + options.rent_or_buy.length === 0;
 
   return (
     <div className="flex flex-col gap-2">
       {options.in_theaters ? (
-        <p className="inline-flex min-h-8 w-fit items-center gap-2 rounded-full border border-electric bg-raised px-2 text-xs font-semibold text-text">
-          In theaters
-        </p>
+        <div className="flex flex-col gap-2">
+          <p className="inline-flex min-h-8 w-fit items-center rounded-full border border-electric bg-raised px-2 text-xs font-semibold text-text">
+            In theaters
+          </p>
+          {onlyInTheaters ? (
+            <p className="text-xs text-muted">Only in theaters right now. Not streaming or for rent yet.</p>
+          ) : null}
+        </div>
       ) : null}
       <ProviderGroup label="Stream" providers={options.stream} />
       <ProviderGroup label="Free" providers={options.free} />

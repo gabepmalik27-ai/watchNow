@@ -25,7 +25,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json(toWatchOptions(raw, new Date()), {
       headers: { "Cache-Control": "public, s-maxage=21600, stale-while-revalidate=86400" },
     });
-  } catch {
+  } catch (error) {
+    // Shows up in Vercel's runtime logs, e.g. "TMDB_READ_TOKEN is not set" or "HTTP 401".
+    console.error(`[watch] movie ${id}: ${error instanceof Error ? error.message : String(error)}`);
     return NextResponse.json({ error: "Watch providers unavailable" }, { status: 502 });
   }
 }
