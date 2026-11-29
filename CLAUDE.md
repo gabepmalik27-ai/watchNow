@@ -114,7 +114,7 @@ This is the only task list; do not create a separate one. When a teammate asks w
 - [x] 1. **(Wed 11/18)** Open a draft PR for the improved algorithm: uses stated preferences, average ratings, and preferred genres, actors, directors and movie types
 - [x] 2. **(Thu 11/19)** Algorithm merged. Done when the new scoring parts show up in `?debug=1` and `npm run eval` doesn't get worse on any persona
 - [x] 3. **(Sat 11/21)** Rating filter when looking for recommendations
-- [ ] 4. *(Stretch)* Check one recommendation score by hand using `?debug=1`
+- [x] 4. *(Stretch)* Check one recommendation score by hand using `?debug=1`
 
 ### Grant — Design & UI
 
