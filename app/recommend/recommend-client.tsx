@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FeaturedPick } from "@/components/movie/FeaturedPick";
 import { MovieDetailButton } from "@/components/movie/MovieDetailButton";
 import { PosterBlock } from "@/components/movie/PosterBlock";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { DiagnosticsPanel } from "@/components/ui/DiagnosticsPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FilterChip } from "@/components/ui/FilterChip";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { cx } from "@/lib/cx";
 import { formatAudienceRating } from "@/lib/rating-scale";
 import type {
   CalibrationInfo,
@@ -32,29 +33,107 @@ import {
   type TimeOption,
 } from "@/lib/recommender/constants";
 
-type FilterGroupProps<T extends string> = {
-  label: string;
+type ChoiceMeta = { emoji: string; title: string; hint: string };
+
+const MOOD_META: Record<Mood, ChoiceMeta> = {
+  Funny: { emoji: "😂", title: "Funny", hint: "Laughs guaranteed" },
+  Exciting: { emoji: "💥", title: "Exciting", hint: "Edge of your seat" },
+  Relaxing: { emoji: "😌", title: "Relaxing", hint: "Cozy and low-stakes" },
+};
+const TIME_META: Record<TimeOption, ChoiceMeta> = {
+  "<90": { emoji: "⚡", title: "Under 90 min", hint: "A quick one" },
+  "90–120": { emoji: "🎬", title: "90–120 min", hint: "Standard length" },
+  "2+ hours": { emoji: "🍿", title: "2+ hours", hint: "Settle in" },
+};
+const EXPERIENCE_META: Record<Experience, ChoiceMeta> = {
+  Easy: { emoji: "🛋️", title: "Easy", hint: "Switch your brain off" },
+  Engaging: { emoji: "🧠", title: "Engaging", hint: "Something to think about" },
+  Intense: { emoji: "🔥", title: "Intense", hint: "Hold on tight" },
+};
+
+const TILE_BASE =
+  "relative flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-4 text-center transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight tablet:min-h-32 tablet:items-start tablet:px-6 tablet:text-left";
+
+function ChoiceTile({ meta, selected, onClick }: { meta: ChoiceMeta; selected: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cx(
+        TILE_BASE,
+        selected
+          ? "border-electric bg-electric/15 shadow-[0_0_0_1px_var(--electric),0_12px_32px_-12px_rgba(47,123,255,0.7)]"
+          : "border-border bg-panel hover:-translate-y-0.5 hover:border-soft-blue/60 hover:bg-raised",
+      )}
+    >
+      {/* Selection is shown by the check and border, not color alone. */}
+      {selected ? (
+        <span
+          aria-hidden="true"
+          className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-electric text-xs font-bold text-text tablet:right-4 tablet:top-4"
+        >
+          ✓
+        </span>
+      ) : null}
+      <span aria-hidden="true" className="text-2xl tablet:text-3xl">
+        {meta.emoji}
+      </span>
+      <span className="text-sm font-semibold text-text tablet:text-base">{meta.title}</span>
+      <span className="hidden text-xs text-muted tablet:block">{meta.hint}</span>
+    </button>
+  );
+}
+
+type StepProps<T extends string> = {
+  step: number;
+  question: string;
   options: readonly T[];
+  meta: Record<T, ChoiceMeta>;
   value: T | null;
   onChange: (value: T | null) => void;
 };
 
-function FilterGroup<T extends string>({ label, options, value, onChange }: FilterGroupProps<T>) {
+/** One numbered question with three big tiles; tapping the chosen tile again clears it. */
+function Step<T extends string>({ step, question, options, meta, value, onChange }: StepProps<T>) {
+  const id = `step-${step}`;
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold text-muted">{label}</p>
-      <div className="flex flex-wrap gap-2">
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h2 id={id} className="flex items-center gap-3 text-base font-semibold text-text tablet:text-lg">
+        <StepNumber n={step} done={value !== null} />
+        {question}
+        <span className="text-xs font-normal text-muted">(optional)</span>
+      </h2>
+      <div className="grid grid-cols-3 gap-2 tablet:gap-4">
         {options.map((option) => (
-          <FilterChip
+          <ChoiceTile
             key={option}
-            label={option}
+            meta={meta[option]}
             selected={value === option}
             onClick={() => onChange(value === option ? null : option)}
           />
         ))}
       </div>
-    </div>
+    </section>
   );
+}
+
+function StepNumber({ n, done }: { n: number; done: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-bold",
+        done ? "border-electric bg-electric text-text" : "border-border bg-panel text-muted",
+      )}
+    >
+      {done ? "✓" : n}
+    </span>
+  );
+}
+
+function discoveryLabel(value: number): string {
+  return value <= 33 ? "Safe Pick" : value >= 67 ? "Surprise Me" : "Balanced";
 }
 
 const fmt = (n: number) => n.toFixed(3);
@@ -103,13 +182,16 @@ type Status =
   | { kind: "loading" }
   | {
       kind: "results";
+      /** Every result fetched so far, best first. Shown one page (RECOMMEND_RESULT_COUNT) at a time. */
       results: RecommendedMovie[];
+      /** Which page of `results` is on screen; "Show different picks" moves it on. */
+      page: number;
       diagnostics: RankDiagnostics;
       calibration: CalibrationInfo | null;
-      /** The filters these results are for, so "Show more" extends the same list. */
+      /** The filters these results are for, so more picks extend the same list. */
       context: RecommendContext;
       /** False once the list hit RECOMMEND_MAX_RESULTS or came back short. */
-      canShowMore: boolean;
+      canFetchMore: boolean;
       loadingMore: boolean;
       moreError: boolean;
     }
@@ -133,39 +215,70 @@ async function fetchRecommendations(
   return (await res.json()) as RecommendationResponse;
 }
 
+const PAGE = RECOMMEND_RESULT_COUNT;
+
 export function RecommendClient({ debug }: RecommendClientProps) {
   const [mood, setMood] = useState<Mood | null>(null);
   const [time, setTime] = useState<TimeOption | null>(null);
   const [experience, setExperience] = useState<Experience | null>(null);
   const [discovery, setDiscovery] = useState(DISCOVERY_DEFAULT);
   const [status, setStatus] = useState<Status>({ kind: "incomplete" });
+  const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  /** Bumped whenever a new set of picks appears, to scroll and move focus to it. */
+  const [revealKey, setRevealKey] = useState(0);
+
+  useEffect(() => {
+    if (revealKey === 0) return;
+    const heading = resultsHeadingRef.current;
+    if (!heading) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    heading.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    // Screen readers land on the new results instead of staying on the button.
+    heading.focus({ preventScroll: true });
+  }, [revealKey]);
 
   async function handleGetRecommendations() {
     const context: RecommendContext = { mood, experience, time, discovery };
     setStatus({ kind: "loading" });
     try {
-      const data = await fetchRecommendations(context, RECOMMEND_RESULT_COUNT);
+      const data = await fetchRecommendations(context, PAGE);
       setStatus({
         kind: "results",
         results: data.results,
+        page: 0,
         diagnostics: data.diagnostics,
         calibration: data.calibration,
         context,
-        canShowMore:
-          data.results.length === RECOMMEND_RESULT_COUNT &&
-          RECOMMEND_RESULT_COUNT < RECOMMEND_MAX_RESULTS,
+        canFetchMore: data.results.length === PAGE && PAGE < RECOMMEND_MAX_RESULTS,
         loadingMore: false,
         moreError: false,
       });
+      setRevealKey((k) => k + 1);
     } catch {
       setStatus({ kind: "error" });
     }
   }
 
-  async function handleShowMore() {
+  /**
+   * Shows the next page of picks for the same filters, fetching it first if
+   * needed (the scorer is deterministic, so a bigger count extends the same
+   * list). After the last page it wraps back to the first.
+   */
+  async function handleDifferentPicks() {
     if (status.kind !== "results") return;
-    const { context, results } = status;
-    const count = Math.min(results.length + RECOMMEND_RESULT_COUNT, RECOMMEND_MAX_RESULTS);
+    const { context, results, page } = status;
+    const next = page + 1;
+    if (next * PAGE < results.length) {
+      setStatus({ ...status, page: next, moreError: false });
+      setRevealKey((k) => k + 1);
+      return;
+    }
+    if (!status.canFetchMore) {
+      setStatus({ ...status, page: 0, moreError: false });
+      setRevealKey((k) => k + 1);
+      return;
+    }
+    const count = Math.min(results.length + PAGE, RECOMMEND_MAX_RESULTS);
     setStatus({ ...status, loadingMore: true, moreError: false });
     try {
       const data = await fetchRecommendations(context, count);
@@ -173,88 +286,122 @@ export function RecommendClient({ debug }: RecommendClientProps) {
       // by id also guards against a rating made in between reshuffling it.
       const shown = new Set(results.map((r) => r.movie.id));
       const added = data.results.filter((r) => !shown.has(r.movie.id));
+      const all = [...results, ...added];
       setStatus({
         ...status,
-        results: [...results, ...added],
+        results: all,
+        page: added.length > 0 ? next : 0,
         diagnostics: data.diagnostics,
         calibration: data.calibration,
-        canShowMore: data.results.length === count && count < RECOMMEND_MAX_RESULTS,
+        canFetchMore: data.results.length === count && count < RECOMMEND_MAX_RESULTS,
         loadingMore: false,
         moreError: false,
       });
+      setRevealKey((k) => k + 1);
     } catch {
       setStatus({ ...status, loadingMore: false, moreError: true });
     }
   }
 
+  const chosen = [
+    mood ? MOOD_META[mood].title : null,
+    time ? TIME_META[time].title : null,
+    experience ? EXPERIENCE_META[experience].title : null,
+  ].filter((x): x is string => x !== null);
+  const discoveryText = discoveryLabel(discovery);
+
+  const pageResults =
+    status.kind === "results" ? status.results.slice(status.page * PAGE, status.page * PAGE + PAGE) : [];
+  const [featured, ...alternatives] = pageResults;
+  const isLastPage =
+    status.kind === "results" && !status.canFetchMore && (status.page + 1) * PAGE >= status.results.length;
+
   return (
     <main className="pb-16 pt-8">
-      <PageContainer className="flex flex-col gap-8">
+      <PageContainer className="flex flex-col gap-10">
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold text-text">
-            Find a Movie for Tonight
-          </h1>
-          <p className="text-muted">Choose the mood and context for right now.</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-soft-blue">Movie night</p>
+          <h1 className="text-3xl font-bold text-text tablet:text-4xl">Find a Movie for Tonight</h1>
+          <p className="text-muted tablet:text-lg">
+            Answer as many as you like. We&rsquo;ll match tonight&rsquo;s mood to your taste.
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 tablet:grid-cols-3">
-          <FilterGroup label="Mood" options={MOODS} value={mood} onChange={setMood} />
-          <FilterGroup label="Time" options={TIMES} value={time} onChange={setTime} />
-          <FilterGroup
-            label="Experience"
+        <div className="flex flex-col gap-8">
+          <Step step={1} question="How are you feeling?" options={MOODS} meta={MOOD_META} value={mood} onChange={setMood} />
+          <Step step={2} question="How much time do you have?" options={TIMES} meta={TIME_META} value={time} onChange={setTime} />
+          <Step
+            step={3}
+            question="What kind of watch?"
             options={EXPERIENCES}
+            meta={EXPERIENCE_META}
             value={experience}
             onChange={setExperience}
           />
-        </div>
 
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-semibold text-muted">Discovery</p>
-          <input
-            type="range"
-            min={DISCOVERY_MIN}
-            max={DISCOVERY_MAX}
-            value={discovery}
-            onChange={(event) => setDiscovery(Number(event.target.value))}
-            aria-label="Discovery: Safe Pick to Surprise Me"
-            aria-valuetext={
-              discovery <= 33 ? "Safe Pick" : discovery >= 67 ? "Surprise Me" : "Balanced"
-            }
-            className="h-2 w-full max-w-xl accent-electric"
-          />
-          <div className="flex w-full max-w-xl justify-between text-xs text-muted">
-            <span>Safe Pick</span>
-            <span>Surprise Me</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGetRecommendations}
-          disabled={status.kind === "loading"}
-          className="min-h-11 w-fit rounded-full bg-electric px-6 text-sm font-semibold text-text transition-colors hover:bg-soft-blue disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight"
-        >
-          Get My Recommendations →
-        </button>
-
-        {status.kind === "incomplete" ? (
-          <EmptyState
-            title="Ready when you are"
-            description={`Pick a few filters above, or just tap the button — we'll choose ${RECOMMEND_RESULT_COUNT} for you.`}
-          />
-        ) : status.kind === "loading" ? (
-          <div
-            className="grid grid-cols-2 gap-6 tablet:grid-cols-3 desktop:grid-cols-5"
-            role="status"
-            aria-label="Finding recommendations"
-          >
-            {Array.from({ length: RECOMMEND_RESULT_COUNT }, (_, i) => (
-              <div key={i} className="flex flex-col gap-2">
-                <Skeleton className="aspect-[2/3] w-full" />
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="h-3 w-1/2" />
+          <section aria-labelledby="step-4" className="flex flex-col gap-3">
+            <h2 id="step-4" className="flex items-center gap-3 text-base font-semibold text-text tablet:text-lg">
+              <StepNumber n={4} done={discovery !== DISCOVERY_DEFAULT} />
+              Safe pick or surprise me?
+            </h2>
+            <div className="flex max-w-2xl flex-col gap-2 rounded-2xl border border-border bg-panel p-4 tablet:p-6">
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm text-muted">How far off the beaten path?</span>
+                <span className="text-sm font-semibold text-soft-blue" aria-hidden="true">
+                  {discoveryText}
+                </span>
               </div>
-            ))}
+              <input
+                type="range"
+                min={DISCOVERY_MIN}
+                max={DISCOVERY_MAX}
+                value={discovery}
+                onChange={(event) => setDiscovery(Number(event.target.value))}
+                aria-label="Discovery: Safe Pick to Surprise Me"
+                aria-valuetext={discoveryText}
+                className="h-11 w-full cursor-pointer accent-electric"
+              />
+              <div className="flex justify-between text-xs text-muted">
+                <span>🛡️ Popular favorites</span>
+                <span>🎲 Hidden gems</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div className="flex flex-col items-start gap-3 rounded-2xl border border-electric/40 bg-gradient-to-r from-electric/15 to-panel p-4 tablet:flex-row tablet:items-center tablet:justify-between tablet:p-6">
+          <p className="text-sm text-text tablet:text-base">
+            {chosen.length > 0 ? (
+              <>
+                <span className="text-muted">Tonight: </span>
+                <span className="font-semibold">{[...chosen, discoveryText].join(" · ")}</span>
+              </>
+            ) : (
+              <span className="text-muted">No filters? No problem. We&rsquo;ll go on your taste alone.</span>
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={handleGetRecommendations}
+            disabled={status.kind === "loading"}
+            className="min-h-12 w-full shrink-0 rounded-full bg-electric px-8 text-base font-semibold text-text shadow-[0_8px_32px_-8px_rgba(47,123,255,0.9)] transition-colors hover:bg-soft-blue disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight tablet:w-fit"
+          >
+            {status.kind === "loading" ? "Finding your movie…" : "Get My Recommendations →"}
+          </button>
+        </div>
+
+        {status.kind === "incomplete" ? null : status.kind === "loading" ? (
+          <div className="flex flex-col gap-6" role="status" aria-label="Finding recommendations">
+            <Skeleton className="h-80 w-full rounded-2xl" />
+            <div className="grid grid-cols-2 gap-6 tablet:grid-cols-3 desktop:grid-cols-5">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} className="flex flex-col gap-2">
+                  <Skeleton className="aspect-[2/3] w-full" />
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              ))}
+            </div>
           </div>
         ) : status.kind === "error" ? (
           <EmptyState
@@ -263,53 +410,70 @@ export function RecommendClient({ debug }: RecommendClientProps) {
             actionLabel="Try again"
             onAction={handleGetRecommendations}
           />
-        ) : status.results.length === 0 ? (
+        ) : !featured ? (
           <EmptyState
             title="Nothing fits that time slot"
             description="No unwatched movies match those filters. Try a different time or clear a filter."
           />
         ) : (
-          <section className="flex flex-col gap-4">
-            <h2 className="text-lg font-bold text-text">
-              Your Recommendations
-            </h2>
-            {debug ? <DiagnosticsPanel diagnostics={status.diagnostics} calibration={status.calibration} /> : null}
-            <div className="grid grid-cols-2 gap-6 tablet:grid-cols-3 desktop:grid-cols-5">
-              {status.results.map(({ movie, reason, breakdown }) => (
-                <div key={movie.id} className="flex flex-col gap-2">
-                  <MovieDetailButton movie={movie} className="flex flex-col gap-2">
-                    <PosterBlock movie={movie} />
-                    <span className="flex flex-col gap-2 px-1">
-                      <span className="text-sm font-medium text-text">{movie.title}</span>
-                      <span className="text-xs text-muted">
-                        {movie.release_year !== null ? `${movie.release_year} · ` : null}
-                        {movie.runtime_min !== null ? `${movie.runtime_min} min · ` : null}
-                        <span className="text-rating">{formatAudienceRating(movie.vote_average, movie.vote_count)}</span>
-                      </span>
-                    </span>
-                  </MovieDetailButton>
-                  <p className="text-xs font-medium text-soft-blue">{reason}</p>
-                  {movie.overview ? (
-                    <p className="line-clamp-4 text-xs text-muted">{movie.overview}</p>
-                  ) : null}
-                  {debug ? <BreakdownPanel breakdown={breakdown} /> : null}
-                </div>
-              ))}
-            </div>
-            {status.canShowMore ? (
+          <section className="flex flex-col gap-6" aria-labelledby="results-heading">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <h2
+                id="results-heading"
+                ref={resultsHeadingRef}
+                tabIndex={-1}
+                className="flex scroll-mt-24 items-center gap-2 text-xl font-bold text-text focus:outline-none tablet:text-2xl"
+              >
+                <span aria-hidden="true" className="h-6 w-1 rounded-full bg-electric" />
+                Your Recommendations
+              </h2>
               <button
                 type="button"
-                onClick={handleShowMore}
+                onClick={handleDifferentPicks}
                 disabled={status.loadingMore}
-                className="min-h-11 w-fit self-center rounded-full border border-border bg-panel px-6 text-sm font-semibold text-text transition-colors hover:bg-raised disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight"
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-panel px-5 text-sm font-semibold text-text transition-colors hover:border-soft-blue hover:bg-raised disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight"
               >
-                {status.loadingMore ? "Loading…" : "Show more"}
+                <span aria-hidden="true">↻</span>
+                {status.loadingMore ? "Finding more…" : isLastPage ? "Back to first picks" : "Show different picks"}
               </button>
-            ) : null}
+            </div>
             {status.moreError ? (
-              <p role="alert" className="self-center text-sm text-muted">
-                Couldn&rsquo;t load more. Try again.
+              <p role="alert" className="text-sm text-muted">
+                Couldn&rsquo;t load more picks. Try again.
               </p>
+            ) : null}
+            {debug ? <DiagnosticsPanel diagnostics={status.diagnostics} calibration={status.calibration} /> : null}
+
+            <FeaturedPick movie={featured.movie} reason={featured.reason} eyebrow="Tonight's pick" headingLevel="h3">
+              {debug ? <BreakdownPanel breakdown={featured.breakdown} /> : null}
+            </FeaturedPick>
+
+            {alternatives.length > 0 ? (
+              <div className="flex flex-col gap-4">
+                <h3 className="text-lg font-bold text-text">Or try one of these</h3>
+                <div className="grid grid-cols-2 gap-6 tablet:grid-cols-3 desktop:grid-cols-5">
+                  {alternatives.map(({ movie, reason, breakdown }) => (
+                    <div key={movie.id} className="flex flex-col gap-2">
+                      <MovieDetailButton movie={movie} className="flex flex-col gap-2">
+                        <div className="rounded-xl transition duration-200 ease-out group-hover:-translate-y-1 group-hover:shadow-[0_8px_24px_-8px_rgba(47,123,255,0.55)]">
+                          <PosterBlock movie={movie} className="ring-1 ring-inset ring-white/5" />
+                        </div>
+                        <span className="flex flex-col gap-1 px-1">
+                          <span className="text-sm font-semibold text-text">{movie.title}</span>
+                          <span className="text-xs text-muted">
+                            {movie.release_year !== null ? `${movie.release_year} · ` : null}
+                            {movie.runtime_min !== null ? `${movie.runtime_min} min · ` : null}
+                            <span className="text-rating">{formatAudienceRating(movie.vote_average, movie.vote_count)}</span>
+                          </span>
+                        </span>
+                      </MovieDetailButton>
+                      <p className="px-1 text-xs font-medium text-soft-blue">{reason}</p>
+                      {movie.overview ? <p className="line-clamp-3 px-1 text-xs text-muted">{movie.overview}</p> : null}
+                      {debug ? <BreakdownPanel breakdown={breakdown} /> : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
             ) : null}
           </section>
         )}

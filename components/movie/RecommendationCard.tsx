@@ -12,9 +12,11 @@ export function RecommendationCard({ movie, reason }: RecommendationCardProps) {
   return (
     <div className="flex flex-col gap-1">
       <MovieCard movie={movie} />
-      <p className="line-clamp-2 px-1 text-xs text-muted" title={reason}>
-        {reason}
-      </p>
+      {reason ? (
+        <p className="line-clamp-2 px-1 text-xs font-medium text-soft-blue" title={reason}>
+          {reason}
+        </p>
+      ) : null}
     </div>
   );
 }

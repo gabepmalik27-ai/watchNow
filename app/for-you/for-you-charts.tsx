@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { BarChart } from "@/components/charts/BarChart";
 import { ChartTable } from "@/components/charts/ChartTable";
+import { genreColor } from "@/components/charts/genre-colors";
 import { ColumnChart, type ColumnMarker } from "@/components/charts/ColumnChart";
 import type { ChartDatum } from "@/components/charts/types";
 import { Panel } from "@/components/ui/Panel";
@@ -37,7 +38,7 @@ function ChartPanel({
   return (
     <Panel className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="font-semibold text-text">{title}</h2>
+        <h3 className="font-semibold text-text">{title}</h3>
         <p className="text-xs text-muted">{subtitle}</p>
       </div>
       {children}
@@ -85,14 +86,31 @@ export function ForYouCharts({ userMovies, loaded, known }: ForYouChartsProps) {
   // Genre charts wait for the catalog rows; the histogram only needs ratings.
   const genresPending = !loaded || (loading && movies.length < seenIds.length);
 
+  // The user's highest-rated movie in each genre (latest wins a tie), for the "Best:" note.
+  const titlesById = new Map(movies.map((m) => [m.id, m.title]));
+  const bestByGenre = new Map<string, { title: string; rating: number }>();
+  for (const um of userMovies) {
+    const title = titlesById.get(um.movie_id);
+    if (um.rating === null || !title) continue;
+    for (const genre of genresById.get(um.movie_id) ?? []) {
+      const best = bestByGenre.get(genre);
+      if (!best || um.rating >= best.rating) bestByGenre.set(genre, { title, rating: um.rating });
+    }
+  }
+
   const topGenres = topGenresByRating(userMovies, genresById);
-  const topGenreData: ChartDatum[] = topGenres.map((g) => ({
-    key: g.genre,
-    label: g.genre,
-    value: g.average,
-    valueText: `${g.average.toFixed(1)}/${RATING_MAX}`,
-    detail: `from ${plural(g.count, "rating", "ratings")}`,
-  }));
+  const topGenreData: ChartDatum[] = topGenres.map((g) => {
+    const best = bestByGenre.get(g.genre);
+    return {
+      key: g.genre,
+      label: g.genre,
+      value: g.average,
+      valueText: `${g.average.toFixed(1)}/${RATING_MAX}`,
+      detail: `from ${plural(g.count, "rating", "ratings")}`,
+      color: genreColor(g.genre),
+      note: best ? `Best: ${best.title} ${formatUserRating(best.rating)}` : undefined,
+    };
+  });
 
   const watched = genresByWatchCount(userMovies, genresById);
   const watchedData: ChartDatum[] = watched.map((g) => ({
@@ -101,6 +119,7 @@ export function ForYouCharts({ userMovies, loaded, known }: ForYouChartsProps) {
     value: g.count,
     valueText: String(g.count),
     detail: plural(g.count, "movie", "movies"),
+    color: genreColor(g.genre),
   }));
 
   const distribution = ratingDistribution(userMovies);
