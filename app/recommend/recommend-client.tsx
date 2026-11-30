@@ -7,6 +7,7 @@ import { PosterBlock } from "@/components/movie/PosterBlock";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { DiagnosticsPanel } from "@/components/ui/DiagnosticsPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { OptionIcon, type OptionIconName } from "@/components/ui/OptionIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/lib/cx";
 import { formatAudienceRating } from "@/lib/rating-scale";
@@ -37,27 +38,27 @@ import {
   type TimeOption,
 } from "@/lib/recommender/constants";
 
-type ChoiceMeta = { emoji: string; title: string; hint: string };
+type ChoiceMeta = { icon: OptionIconName; title: string; hint: string };
 
 const MOOD_META: Record<Mood, ChoiceMeta> = {
-  Funny: { emoji: "😂", title: "Funny", hint: "Laughs guaranteed" },
-  Exciting: { emoji: "💥", title: "Exciting", hint: "Edge of your seat" },
-  Relaxing: { emoji: "😌", title: "Relaxing", hint: "Cozy and low-stakes" },
+  Funny: { icon: "funny", title: "Funny", hint: "Laughs guaranteed" },
+  Exciting: { icon: "exciting", title: "Exciting", hint: "Edge of your seat" },
+  Relaxing: { icon: "relaxing", title: "Relaxing", hint: "Cozy and low-stakes" },
 };
 const TIME_META: Record<TimeOption, ChoiceMeta> = {
-  "<90": { emoji: "⚡", title: "Under 90 min", hint: "A quick one" },
-  "90–120": { emoji: "🎬", title: "90–120 min", hint: "Standard length" },
-  "2+ hours": { emoji: "🍿", title: "2+ hours", hint: "Settle in" },
+  "<90": { icon: "time-short", title: "Under 90 min", hint: "A quick one" },
+  "90–120": { icon: "time-standard", title: "90–120 min", hint: "Standard length" },
+  "2+ hours": { icon: "time-long", title: "2+ hours", hint: "Settle in" },
 };
 const MIN_RATING_META: Record<MinRating, ChoiceMeta> = {
-  "6+": { emoji: "👍", title: "6+ rated", hint: "Skip the duds" },
-  "7+": { emoji: "⭐", title: "7+ rated", hint: "Well liked" },
-  "8+": { emoji: "🏆", title: "8+ rated", hint: "Crowd favorites only" },
+  "6+": { icon: "rating-6", title: "6+ rated", hint: "Skip the duds" },
+  "7+": { icon: "rating-7", title: "7+ rated", hint: "Well liked" },
+  "8+": { icon: "rating-8", title: "8+ rated", hint: "Crowd favorites only" },
 };
 const EXPERIENCE_META: Record<Experience, ChoiceMeta> = {
-  Easy: { emoji: "🛋️", title: "Easy", hint: "Switch your brain off" },
-  Engaging: { emoji: "🧠", title: "Engaging", hint: "Something to think about" },
-  Intense: { emoji: "🔥", title: "Intense", hint: "Hold on tight" },
+  Easy: { icon: "easy", title: "Easy", hint: "Switch your brain off" },
+  Engaging: { icon: "engaging", title: "Engaging", hint: "Something to think about" },
+  Intense: { icon: "intense", title: "Intense", hint: "Hold on tight" },
 };
 
 const TILE_BASE =
@@ -85,8 +86,14 @@ function ChoiceTile({ meta, selected, onClick }: { meta: ChoiceMeta; selected: b
           ✓
         </span>
       ) : null}
-      <span aria-hidden="true" className="text-2xl tablet:text-3xl">
-        {meta.emoji}
+      <span
+        aria-hidden="true"
+        className={cx(
+          "mb-1 flex h-10 w-10 items-center justify-center rounded-xl transition-colors tablet:mb-2 tablet:h-11 tablet:w-11",
+          selected ? "bg-electric text-text" : "bg-electric/15 text-soft-blue",
+        )}
+      >
+        <OptionIcon name={meta.icon} size={22} />
       </span>
       <span className="text-sm font-semibold text-text tablet:text-base">{meta.title}</span>
       <span className="hidden text-xs text-muted tablet:block">{meta.hint}</span>
@@ -400,8 +407,8 @@ export function RecommendClient({ debug }: RecommendClientProps) {
                 className="h-11 w-full cursor-pointer accent-electric"
               />
               <div className="flex justify-between text-xs text-muted">
-                <span>🛡️ Popular favorites</span>
-                <span>🎲 Hidden gems</span>
+                <span>Popular favorites</span>
+                <span>Hidden gems</span>
               </div>
             </div>
           </section>
