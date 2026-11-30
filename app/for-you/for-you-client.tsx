@@ -25,12 +25,14 @@ import { ForYouActivity } from "./for-you-activity";
 import { ForYouCharts } from "./for-you-charts";
 import { ForYouHeader } from "./for-you-header";
 import { ForYouPreferences } from "./for-you-preferences";
+import { ForYouStatistics } from "./for-you-statistics";
 
 const TABS: TabItem[] = [
   { id: "overview", label: "Overview" },
   { id: "ratings", label: "My Ratings" },
   { id: "watchlist", label: "Watchlist" },
   { id: "preferences", label: "Preferences" },
+  { id: "statistics", label: "Statistics" },
   { id: "activity", label: "Activity" },
 ];
 
@@ -248,7 +250,9 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
           )
         ) : null}
 
-        {activeTab === "preferences" ? <ForYouPreferences known={recommended} /> : null}
+        {activeTab === "preferences" ? <ForYouPreferences /> : null}
+
+        {activeTab === "statistics" ? <ForYouStatistics known={recommended} /> : null}
 
         {activeTab === "activity" ? <ForYouActivity known={recommended} /> : null}
       </PageContainer>

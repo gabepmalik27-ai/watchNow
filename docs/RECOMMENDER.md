@@ -56,7 +56,7 @@ TMDB's `vote_average` is already 0–10, so crowd scores and user ratings share 
 
 ### Step 1b: Fold in stated preferences
 
-Users can say what they like in `public.user_preferences` (migration `0007_user_preferences.sql`, one row per user, RLS): liked genres, disliked genres, favorite directors, favorite actors and movie types. Code: `lib/recommender/preferences.ts`.
+Users can say what they like in `public.user_preferences` (migration `0007_user_preferences.sql`, one row per user, RLS): liked genres, disliked genres, favorite directors, favorite actors and movie types. Code: `lib/recommender/preferences.ts`. Users edit them in For You → Preferences (`app/for-you/for-you-preferences.tsx`, saved through `PUT /api/preferences`); the people pickers only offer names from the pool, so every saved entry can match.
 
 1. **Match names to the catalog.** Each entry is matched case-insensitively against the genres, directors and top-3 cast of the pool (plus the user's own movies), so "science fiction" finds Science Fiction. Anything that matches nothing is listed under "Not found in the catalog" in `?debug=1` and otherwise ignored.
 2. **Movie types are keyword bundles**, like the Mood chips (`MOVIE_TYPE_PROFILES`). "Mind-bending" becomes liked keywords *twist ending, plot twist, time travel, dream, alternate reality, time loop, nonlinear timeline*; "Animated" becomes the liked genre Animation.

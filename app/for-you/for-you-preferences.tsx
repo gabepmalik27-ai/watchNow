@@ -1,272 +1,369 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { genreColor } from "@/components/charts/genre-colors";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { FilterChip } from "@/components/ui/FilterChip";
 import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { cx } from "@/lib/cx";
-import { genresByWatchCount, topGenresByRating } from "@/lib/profile-stats";
-import { RATING_MAX } from "@/lib/rating-scale";
-import {
-  decadeBuckets,
-  directorsOf,
-  leadCastOf,
-  mainstreamLabel,
-  mainstreamScore,
-  runtimeBuckets,
-  topBucket,
-  topPeople,
-  type Bucket,
-  type PersonStat,
-  type SeenMovie,
-} from "@/lib/taste-profile";
-import { useMoviesByIds } from "@/lib/use-movies-by-ids";
-import { useUserState } from "@/lib/user-state";
-import type { CatalogMovie } from "@/types/movie";
+import { TextField } from "@/components/ui/TextField";
+import type { PreferenceOptions } from "@/lib/preference-options";
+import { MOVIE_TYPES, STATED_MAX_PER_LIST } from "@/lib/recommender/constants";
+import { EMPTY_PREFERENCES } from "@/lib/recommender/preferences";
+import type { UserPreferences } from "@/types/movie";
 
-function PrefCard({
-  icon,
-  title,
-  headline,
-  children,
-}: {
-  icon: string;
-  title: string;
-  /** The one-line takeaway, e.g. "Mostly 2010s". */
-  headline: string | null;
-  children: ReactNode;
-}) {
+/** GET /api/preferences (lib/recommendations.ts → getEditablePreferences). */
+type Loaded = {
+  preferences: UserPreferences;
+  options: PreferenceOptions;
+  available: boolean;
+};
+
+type Status =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "saved" }
+  | { kind: "error"; message: string };
+
+const fold = (name: string) => name.trim().toLowerCase();
+const has = (list: readonly string[], name: string) => list.some((n) => fold(n) === fold(name));
+const without = (list: readonly string[], name: string) => list.filter((n) => fold(n) !== fold(name));
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((name, i) => name === b[i]);
+}
+
+function samePreferences(a: UserPreferences, b: UserPreferences): boolean {
+  return (
+    sameList(a.liked_genres, b.liked_genres) &&
+    sameList(a.disliked_genres, b.disliked_genres) &&
+    sameList(a.favorite_directors, b.favorite_directors) &&
+    sameList(a.favorite_actors, b.favorite_actors) &&
+    sameList(a.movie_types, b.movie_types)
+  );
+}
+
+function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  const headingId = useId();
   return (
     <Panel className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xs font-bold uppercase tracking-widest text-muted">{title}</h2>
-          {headline ? <p className="text-lg font-bold text-text">{headline}</p> : null}
+      <section aria-labelledby={headingId} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <h2 id={headingId} className="text-lg font-bold text-text">
+            {title}
+          </h2>
+          <p className="text-sm text-muted">{description}</p>
         </div>
-        <span
-          aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-electric/15 text-lg"
-        >
-          {icon}
-        </span>
-      </div>
-      {children}
+        {children}
+      </section>
     </Panel>
   );
 }
 
-function NotEnough({ children }: { children: ReactNode }) {
+function ChipGroup({
+  label,
+  options,
+  selected,
+  onToggle,
+}: {
+  label: string;
+  options: readonly string[];
+  selected: readonly string[];
+  onToggle: (name: string) => void;
+}) {
   return (
-    <div className="flex flex-col items-start gap-1">
-      <p className="text-sm text-muted">{children}</p>
-      <Link
-        href="/rate"
-        className="inline-flex min-h-11 items-center rounded text-sm font-medium text-soft-blue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric"
-      >
-        Rate movies →
-      </Link>
+    <div role="group" aria-label={label} className="flex flex-col gap-2">
+      <h3 className="text-xs font-bold uppercase tracking-widest text-muted">{label}</h3>
+      <div className="flex flex-wrap gap-2">
+        {options.map((name) => (
+          <FilterChip key={name} label={name} selected={has(selected, name)} onClick={() => onToggle(name)} />
+        ))}
+      </div>
     </div>
   );
 }
 
-/** Labelled horizontal bars; the count is printed, so the bar is decoration. */
-function MiniBars({ buckets, highlight }: { buckets: Bucket[]; highlight: string | null }) {
-  const max = Math.max(1, ...buckets.map((b) => b.count));
+/** Type-ahead over the pool's names; only names the recommender can match are accepted. */
+function PersonPicker({
+  id,
+  label,
+  noun,
+  options,
+  selected,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  noun: string;
+  options: readonly string[];
+  selected: readonly string[];
+  onChange: (next: string[]) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const listId = `${id}-options`;
+  const full = selected.length >= STATED_MAX_PER_LIST;
+
+  function add(event: FormEvent) {
+    event.preventDefault();
+    const name = draft.trim();
+    if (!name) return;
+    const match = options.find((option) => fold(option) === fold(name));
+    if (!match) {
+      setError(`We couldn't find a ${noun} called "${name}" in the catalog. Pick a name from the suggestions.`);
+      return;
+    }
+    if (has(selected, match)) {
+      setError(`${match} is already on your list.`);
+      return;
+    }
+    onChange([...selected, match]);
+    setDraft("");
+    setError(null);
+  }
+
   return (
-    <ul className="flex flex-col gap-2">
-      {buckets.map((b) => (
-        <li key={b.key} className="grid grid-cols-[96px_1fr_24px] items-center gap-2 text-sm">
-          <span className={cx("truncate", b.key === highlight ? "font-semibold text-text" : "text-muted")}>{b.label}</span>
-          <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-raised">
-            <span
-              className={cx("block h-full rounded-full", b.key === highlight ? "bg-electric" : "bg-soft-blue/50")}
-              style={{ width: `${(b.count / max) * 100}%` }}
-            />
-          </span>
-          <span className="text-right tabular-nums text-muted">{b.count}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-4">
+      <form onSubmit={add} className="flex flex-col gap-2 tablet:flex-row tablet:items-start">
+        <div className="flex-1">
+          <TextField
+            id={id}
+            label={label}
+            list={listId}
+            value={draft}
+            autoComplete="off"
+            disabled={full}
+            placeholder={full ? `You've added the most (${STATED_MAX_PER_LIST})` : `Start typing a ${noun}'s name`}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (error) setError(null);
+            }}
+            error={error}
+          />
+          <datalist id={listId}>
+            {options.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </div>
+        <button
+          type="submit"
+          disabled={full || !draft.trim()}
+          className="min-h-12 rounded-xl border border-border bg-raised px-6 text-sm font-semibold text-text transition-colors hover:border-electric disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric tablet:mt-8"
+        >
+          Add
+        </button>
+      </form>
+      {selected.length > 0 ? (
+        <ul className="flex flex-wrap gap-2" aria-label={`Your ${label.toLowerCase()}`}>
+          {selected.map((name) => (
+            <li
+              key={name}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-electric bg-electric/15 pl-4 text-sm font-medium text-text"
+            >
+              {name}
+              <button
+                type="button"
+                aria-label={`Remove ${name}`}
+                onClick={() => onChange(without(selected, name))}
+                className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">None yet.</p>
+      )}
+    </div>
   );
 }
-
-/** 8.5 → "8.5", 10 → "10". */
-const formatAverage = (n: number) => String(Math.round(n * 10) / 10);
-
-function PeopleList({ people }: { people: PersonStat[] }) {
-  return (
-    <ol className="flex flex-col gap-2">
-      {people.map((p, i) => (
-        <li key={p.name} className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className={cx(
-              "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold",
-              i === 0 ? "bg-electric text-text" : "bg-raised text-muted",
-            )}
-          >
-            {i + 1}
-          </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-semibold text-text">{p.name}</span>
-            <span className="text-xs text-muted">
-              {p.count} {p.count === 1 ? "movie" : "movies"}
-              {p.average !== null ? ` · you average ${formatAverage(p.average)}/${RATING_MAX}` : ""}
-            </span>
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-type ForYouPreferencesProps = {
-  /** Movies the page already has, so they needn't be fetched. */
-  known: CatalogMovie[];
-};
 
 /**
- * For You → Preferences: what the user's ratings and watched movies say
- * about their taste. Read-only and learned; nothing here is saved, so it
- * needs no new table (editable preferences wait for user_preferences).
+ * For You → Preferences: what the user *says* they like, saved to
+ * public.user_preferences. The recommender (lib/recommender/preferences.ts)
+ * counts each entry as two pretend movies, so it nudges picks while the user
+ * has few ratings in that area and fades as real ratings take over.
  */
-export function ForYouPreferences({ known }: ForYouPreferencesProps) {
-  const { userMovies, loaded } = useUserState();
-  const seenRows = userMovies.filter((um) => um.watched || um.rating !== null);
-  const { movies, loading } = useMoviesByIds(
-    seenRows.map((um) => um.movie_id),
-    known,
-  );
-  const byId = new Map(movies.map((m) => [m.id, m]));
-  const seen: SeenMovie[] = seenRows.flatMap((userMovie) => {
-    const movie = byId.get(userMovie.movie_id);
-    return movie ? [{ userMovie, movie }] : [];
-  });
+export function ForYouPreferences() {
+  const router = useRouter();
+  const statusId = useId();
+  const [data, setData] = useState<Loaded | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<UserPreferences>(EMPTY_PREFERENCES);
+  const [status, setStatus] = useState<Status>({ kind: "idle" });
 
-  const intro = (
-    <p className="text-sm text-muted">
-      Learned from the movies you&rsquo;ve rated and watched. The more you rate, the sharper this gets.
-    </p>
-  );
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/preferences", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const loaded = (await response.json()) as Loaded;
+        if (cancelled) return;
+        setData(loaded);
+        setDraft(loaded.preferences);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Couldn't load your preferences. Reload the page to try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  if (!loaded || (loading && movies.length < seenRows.length)) {
+  if (loadError) {
     return (
-      <div className="flex flex-col gap-4">
-        {intro}
-        <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2 desktop:grid-cols-3" role="status" aria-label="Loading your taste profile">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-48 w-full rounded-2xl" />
-          ))}
-        </div>
+      <p role="alert" className="text-sm text-danger">
+        <span aria-hidden="true">⚠ </span>
+        {loadError}
+      </p>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="flex flex-col gap-4" role="status" aria-label="Loading your preferences">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} className="h-40 w-full rounded-2xl" />
+        ))}
       </div>
     );
   }
 
-  const genresById = new Map(movies.map((m) => [m.id, m.genres]));
-  const ratedGenres = topGenresByRating(userMovies, genresById, 6);
-  const watchedGenres = genresByWatchCount(userMovies, genresById, 6);
-  const genreChips =
-    ratedGenres.length > 0
-      ? ratedGenres.map((g) => ({ genre: g.genre, detail: `${g.average.toFixed(1)}/${RATING_MAX}` }))
-      : watchedGenres.map((g) => ({ genre: g.genre, detail: `${g.count} watched` }));
+  if (!data.available) {
+    return (
+      <Panel>
+        <p className="text-sm text-muted">
+          Preferences aren&rsquo;t set up on this database yet (migration 0007_user_preferences.sql hasn&rsquo;t been run).
+        </p>
+      </Panel>
+    );
+  }
 
-  const runtimes = runtimeBuckets(seen);
-  const usualRuntime = topBucket(runtimes);
-  const decades = decadeBuckets(seen);
-  const usualDecade = topBucket(decades);
-  const mainstream = mainstreamScore(seen);
-  const directors = topPeople(seen, directorsOf);
-  const actors = topPeople(seen, leadCastOf);
+  const saved = data.preferences;
+  const dirty = !samePreferences(draft, saved);
+
+  function update(next: UserPreferences) {
+    setDraft(next);
+    setStatus({ kind: "idle" });
+  }
+
+  // A genre is liked, disliked or neither: choosing one side clears the other.
+  function toggleGenre(side: "liked_genres" | "disliked_genres", genre: string) {
+    const other = side === "liked_genres" ? "disliked_genres" : "liked_genres";
+    if (has(draft[side], genre)) {
+      update({ ...draft, [side]: without(draft[side], genre) });
+    } else if (draft[side].length < STATED_MAX_PER_LIST) {
+      update({ ...draft, [side]: [...draft[side], genre], [other]: without(draft[other], genre) });
+    }
+  }
+
+  function toggleType(type: string) {
+    update({
+      ...draft,
+      movie_types: has(draft.movie_types, type) ? without(draft.movie_types, type) : [...draft.movie_types, type],
+    });
+  }
+
+  async function save() {
+    setStatus({ kind: "saving" });
+    try {
+      const response = await fetch("/api/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft),
+      });
+      if (!response.ok) throw new Error();
+      const { preferences } = (await response.json()) as { preferences: UserPreferences };
+      setData((current) => (current ? { ...current, preferences } : current));
+      setDraft(preferences);
+      setStatus({ kind: "saved" });
+      // Re-score For You's server-rendered picks with the new preferences.
+      router.refresh();
+    } catch {
+      setStatus({ kind: "error", message: "Couldn't save your preferences. Please try again." });
+    }
+  }
 
   return (
-    <div className="flex flex-col gap-4">
-      {intro}
-      <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2 desktop:grid-cols-3">
-        <PrefCard
-          icon="🍿"
-          title="Favorite genres"
-          headline={genreChips[0] ? `${genreChips[0].genre} comes first` : null}
+    <div className="flex flex-col gap-6">
+      <p className="max-w-2xl text-sm text-muted">
+        Tell us what you&rsquo;re into. This is a gentle nudge, not a rule: while you&rsquo;ve rated only a few
+        movies in an area, it helps pick what to show you, and as you rate more, your ratings take over. Saying you
+        like a genre you&rsquo;ve rated low keeps it in the mix, so you can still find the one you love.
+      </p>
+
+      <Section title="Genres" description="Pick what you like and what you'd rather skip. A genre can only be on one side.">
+        <ChipGroup
+          label="I like"
+          options={data.options.genres}
+          selected={draft.liked_genres}
+          onToggle={(genre) => toggleGenre("liked_genres", genre)}
+        />
+        <ChipGroup
+          label="I'd rather skip"
+          options={data.options.genres}
+          selected={draft.disliked_genres}
+          onToggle={(genre) => toggleGenre("disliked_genres", genre)}
+        />
+      </Section>
+
+      <Section title="Kinds of movies" description="Broader tastes that cut across genres.">
+        <ChipGroup label="I enjoy" options={MOVIE_TYPES} selected={draft.movie_types} onToggle={toggleType} />
+      </Section>
+
+      <Section title="People" description={`Directors and actors whose movies you tend to like (up to ${STATED_MAX_PER_LIST} each).`}>
+        <PersonPicker
+          id="pref-directors"
+          label="Favorite directors"
+          noun="director"
+          options={data.options.directors}
+          selected={draft.favorite_directors}
+          onChange={(favorite_directors) => update({ ...draft, favorite_directors })}
+        />
+        <PersonPicker
+          id="pref-actors"
+          label="Favorite actors"
+          noun="actor"
+          options={data.options.actors}
+          selected={draft.favorite_actors}
+          onChange={(favorite_actors) => update({ ...draft, favorite_actors })}
+        />
+      </Section>
+
+      <div className="flex flex-wrap items-center gap-4">
+        <button
+          type="button"
+          onClick={save}
+          disabled={!dirty || status.kind === "saving"}
+          aria-describedby={statusId}
+          className="min-h-11 rounded-full bg-electric px-6 text-sm font-semibold text-text transition-colors hover:bg-soft-blue disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight"
         >
-          {genreChips.length === 0 ? (
-            <NotEnough>Rate a few movies and your favorite genres will appear here.</NotEnough>
-          ) : (
-            <ul className="flex flex-wrap gap-2">
-              {genreChips.map((chip, i) => (
-                <li
-                  key={chip.genre}
-                  className={cx(
-                    "inline-flex items-center gap-2 rounded-full border border-border bg-raised font-semibold text-text",
-                    i === 0 ? "px-4 py-2 text-base" : "px-3 py-1.5 text-sm",
-                  )}
-                >
-                  <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: genreColor(chip.genre) }} />
-                  {chip.genre}
-                  <span className="text-xs font-normal text-muted">{chip.detail}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </PrefCard>
-
-        <PrefCard
-          icon="⏱️"
-          title="Runtime"
-          headline={usualRuntime ? `Usually ${usualRuntime.label.replace("Under", "under")}` : null}
-        >
-          {usualRuntime ? (
-            <MiniBars buckets={runtimes} highlight={usualRuntime.key} />
-          ) : (
-            <NotEnough>Your usual movie length shows up after a few ratings.</NotEnough>
-          )}
-        </PrefCard>
-
-        <PrefCard icon="📅" title="Movie era" headline={usualDecade ? `Mostly the ${usualDecade.label}` : null}>
-          {usualDecade ? (
-            <MiniBars buckets={decades} highlight={usualDecade.key} />
-          ) : (
-            <NotEnough>Rate movies from any decade to see your era.</NotEnough>
-          )}
-        </PrefCard>
-
-        <PrefCard icon="🧭" title="Viewing style" headline={mainstream !== null ? mainstreamLabel(mainstream) : null}>
-          {mainstream === null ? (
-            <NotEnough>We&rsquo;ll place you between hidden gems and blockbusters once you&rsquo;ve rated a few.</NotEnough>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <div
-                role="img"
-                aria-label={`${Math.round(mainstream * 100)}% of the way from hidden gems to blockbusters`}
-                className="relative h-3 rounded-full bg-gradient-to-r from-soft-blue/30 via-electric/60 to-electric"
-              >
-                <span
-                  className="absolute top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-panel bg-text shadow"
-                  style={{ left: `${mainstream * 100}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-xs text-muted">
-                <span>💎 Hidden gems</span>
-                <span>🎟️ Blockbusters</span>
-              </div>
-            </div>
-          )}
-        </PrefCard>
-
-        <PrefCard icon="🎬" title="Favorite directors" headline={directors[0]?.name ?? null}>
-          {directors.length === 0 ? (
-            <NotEnough>Directors of movies you love will show up here.</NotEnough>
-          ) : (
-            <PeopleList people={directors} />
-          )}
-        </PrefCard>
-
-        <PrefCard icon="🎭" title="Favorite actors" headline={actors[0]?.name ?? null}>
-          {actors.length === 0 ? (
-            <NotEnough>Actors from movies you love will show up here.</NotEnough>
-          ) : (
-            <PeopleList people={actors} />
-          )}
-        </PrefCard>
+          {status.kind === "saving" ? "Saving…" : "Save preferences"}
+        </button>
+        {dirty && status.kind !== "saving" ? (
+          <button
+            type="button"
+            onClick={() => update(saved)}
+            className="min-h-11 rounded-full px-4 text-sm font-medium text-soft-blue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric"
+          >
+            Discard changes
+          </button>
+        ) : null}
+        <p id={statusId} role="status" aria-live="polite" className="text-sm">
+          {status.kind === "saved" ? (
+            <span className="text-text">
+              <span aria-hidden="true">✓ </span>Saved. Your picks now take these into account.
+            </span>
+          ) : status.kind === "error" ? (
+            <span className="text-danger">
+              <span aria-hidden="true">⚠ </span>
+              {status.message}
+            </span>
+          ) : dirty ? (
+            <span className="text-muted">You have unsaved changes.</span>
+          ) : null}
+        </p>
       </div>
     </div>
   );
