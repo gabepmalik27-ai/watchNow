@@ -118,7 +118,7 @@ This is the only task list; do not create a separate one. When a teammate asks w
 
 ### Grant — Design & UI
 
-- [ ] 1. **(Thu 11/19)** Preferences page, as a sub-page of For You, saving to `user_preferences`
+- [x] 1. **(Thu 11/19)** Preferences page, as a sub-page of For You, saving to `user_preferences`
 - [ ] 2. **(Fri 11/20)** New-user onboarding: rate about 5 movies to personalize
 - [ ] 3. **(Fri 11/20)** Fix the error message that screen readers don't announce while the Rate dialog is open
 - [ ] 4. **(Sat 11/21)** Visual polish across all pages: easier to use, cleaner layout, follows the design tokens in `CLAUDE.md`

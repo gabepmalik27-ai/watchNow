@@ -11,6 +11,8 @@ import {
   type RecommendationSet,
 } from "@/lib/recommender";
 import { FOR_YOU_LIMIT, RECOMMEND_RESULT_COUNT } from "@/lib/recommender/constants";
+import { EMPTY_PREFERENCES } from "@/lib/recommender/preferences";
+import { preferenceOptions, type PreferenceOptions } from "@/lib/preference-options";
 import { createSupabaseServerClient, getCatalogClient } from "@/lib/supabase-server";
 import type { RecMovie, RecUserRow, UserPreferences } from "@/types/movie";
 
@@ -37,6 +39,8 @@ type UserInputs = {
  */
 const MISSING_TABLE_CODES = new Set(["42P01", "PGRST205"]);
 
+const PREFERENCE_COLUMNS = "liked_genres, disliked_genres, favorite_directors, favorite_actors, movie_types";
+
 /** The signed-in user's rows (RLS-limited) plus the pool; null when signed out. */
 async function loadInputs(): Promise<UserInputs | null> {
   const supabase = await createSupabaseServerClient();
@@ -50,7 +54,7 @@ async function loadInputs(): Promise<UserInputs | null> {
       .select("movie_id, watched, rating, on_watchlist, not_interested, updated_at"),
     supabase
       .from("user_preferences")
-      .select("liked_genres, disliked_genres, favorite_directors, favorite_actors, movie_types")
+      .select(PREFERENCE_COLUMNS)
       .maybeSingle(),
   ]);
   if (rowsResult.error) throw new Error(`user_movies query failed: ${rowsResult.error.message}`);
@@ -103,4 +107,46 @@ export async function getContextRecommendations(
   const inputs = await loadInputs();
   if (!inputs) return null;
   return hydrate(rankForContext({ ...inputs, context, now: new Date(), limit: count }));
+}
+
+export type EditablePreferences = {
+  preferences: UserPreferences;
+  options: PreferenceOptions;
+  /** False when migration 0007 hasn't been run: the tab says so instead of failing on save. */
+  available: boolean;
+};
+
+/** The signed-in user's stated preferences plus what the editor can offer; null when signed out. */
+export async function getEditablePreferences(): Promise<EditablePreferences | null> {
+  const supabase = await createSupabaseServerClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return null;
+  const [pool, prefsResult] = await Promise.all([
+    getPool(),
+    supabase.from("user_preferences").select(PREFERENCE_COLUMNS).maybeSingle(),
+  ]);
+  const missingTable = prefsResult.error !== null && MISSING_TABLE_CODES.has(prefsResult.error.code);
+  if (prefsResult.error && !missingTable) {
+    throw new Error(`user_preferences query failed: ${prefsResult.error.message}`);
+  }
+  return {
+    preferences: prefsResult.data ?? EMPTY_PREFERENCES,
+    options: preferenceOptions(pool),
+    available: !missingTable,
+  };
+}
+
+/** Upserts the signed-in user's row (RLS: only their own). False when signed out. */
+export async function saveUserPreferences(preferences: UserPreferences): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return false;
+  const { error } = await supabase
+    .from("user_preferences")
+    .upsert(
+      { user_id: auth.user.id, ...preferences, updated_at: new Date().toISOString() },
+      { onConflict: "user_id" },
+    );
+  if (error) throw new Error(`user_preferences save failed: ${error.message}`);
+  return true;
 }
