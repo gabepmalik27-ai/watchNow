@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { FeaturedPick } from "@/components/movie/FeaturedPick";
 import { MovieDetailButton } from "@/components/movie/MovieDetailButton";
 import { PosterBlock } from "@/components/movie/PosterBlock";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { DiagnosticsPanel } from "@/components/ui/DiagnosticsPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { OptionIcon, type OptionIconName } from "@/components/ui/OptionIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/lib/cx";
 import { formatAudienceRating } from "@/lib/rating-scale";
+import type { ArtMovie, RecommendArt } from "@/lib/recommend-art";
+import { tmdbImageLoader } from "@/lib/tmdb-image";
 import type {
   CalibrationInfo,
   PreferencesInfo,
@@ -37,33 +41,41 @@ import {
   type TimeOption,
 } from "@/lib/recommender/constants";
 
-type ChoiceMeta = { emoji: string; title: string; hint: string };
+type ChoiceMeta = { icon: OptionIconName; title: string; hint: string };
 
 const MOOD_META: Record<Mood, ChoiceMeta> = {
-  Funny: { emoji: "😂", title: "Funny", hint: "Laughs guaranteed" },
-  Exciting: { emoji: "💥", title: "Exciting", hint: "Edge of your seat" },
-  Relaxing: { emoji: "😌", title: "Relaxing", hint: "Cozy and low-stakes" },
+  Funny: { icon: "funny", title: "Funny", hint: "Laughs guaranteed" },
+  Exciting: { icon: "exciting", title: "Exciting", hint: "Edge of your seat" },
+  Relaxing: { icon: "relaxing", title: "Relaxing", hint: "Cozy and low-stakes" },
 };
 const TIME_META: Record<TimeOption, ChoiceMeta> = {
-  "<90": { emoji: "⚡", title: "Under 90 min", hint: "A quick one" },
-  "90–120": { emoji: "🎬", title: "90–120 min", hint: "Standard length" },
-  "2+ hours": { emoji: "🍿", title: "2+ hours", hint: "Settle in" },
+  "<90": { icon: "time-short", title: "Under 90 min", hint: "A quick one" },
+  "90–120": { icon: "time-standard", title: "90–120 min", hint: "Standard length" },
+  "2+ hours": { icon: "time-long", title: "2+ hours", hint: "Settle in" },
 };
 const MIN_RATING_META: Record<MinRating, ChoiceMeta> = {
-  "6+": { emoji: "👍", title: "6+ rated", hint: "Skip the duds" },
-  "7+": { emoji: "⭐", title: "7+ rated", hint: "Well liked" },
-  "8+": { emoji: "🏆", title: "8+ rated", hint: "Crowd favorites only" },
+  "6+": { icon: "rating-6", title: "6+ rated", hint: "Skip the duds" },
+  "7+": { icon: "rating-7", title: "7+ rated", hint: "Well liked" },
+  "8+": { icon: "rating-8", title: "8+ rated", hint: "Crowd favorites only" },
 };
 const EXPERIENCE_META: Record<Experience, ChoiceMeta> = {
-  Easy: { emoji: "🛋️", title: "Easy", hint: "Switch your brain off" },
-  Engaging: { emoji: "🧠", title: "Engaging", hint: "Something to think about" },
-  Intense: { emoji: "🔥", title: "Intense", hint: "Hold on tight" },
+  Easy: { icon: "easy", title: "Easy", hint: "Switch your brain off" },
+  Engaging: { icon: "engaging", title: "Engaging", hint: "Something to think about" },
+  Intense: { icon: "intense", title: "Intense", hint: "Hold on tight" },
 };
 
 const TILE_BASE =
-  "relative flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-4 text-center transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight tablet:min-h-32 tablet:items-start tablet:px-6 tablet:text-left";
+  "group relative isolate flex flex-col overflow-hidden rounded-2xl border text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight motion-safe:hover:-translate-y-0.5";
 
-function ChoiceTile({ meta, selected, onClick }: { meta: ChoiceMeta; selected: boolean; onClick: () => void }) {
+type ChoiceTileProps = {
+  meta: ChoiceMeta;
+  /** A catalog movie that fits the option; without one the tile is icon-only. */
+  art: ArtMovie | undefined;
+  selected: boolean;
+  onClick: () => void;
+};
+
+function ChoiceTile({ meta, art, selected, onClick }: ChoiceTileProps) {
   return (
     <button
       type="button"
@@ -71,11 +83,40 @@ function ChoiceTile({ meta, selected, onClick }: { meta: ChoiceMeta; selected: b
       onClick={onClick}
       className={cx(
         TILE_BASE,
+        art
+          ? "min-h-32 justify-end p-2 tablet:min-h-40 tablet:p-4 desktop:min-h-48"
+          : "min-h-24 items-center justify-center gap-1 px-2 py-4 text-center tablet:min-h-32 tablet:items-start tablet:px-6 tablet:text-left",
         selected
           ? "border-electric bg-electric/15 shadow-[0_0_0_1px_var(--electric),0_12px_32px_-12px_rgba(47,123,255,0.7)]"
-          : "border-border bg-panel hover:-translate-y-0.5 hover:border-soft-blue/60 hover:bg-raised",
+          : art
+            ? "border-border bg-panel hover:border-soft-blue/60"
+            : "border-border bg-panel hover:border-soft-blue/60 hover:bg-raised",
       )}
     >
+      {art ? (
+        <>
+          <Image
+            loader={tmdbImageLoader}
+            src={art.backdrop_path}
+            // Decorative: the tile's text names the option.
+            alt=""
+            fill
+            sizes="(min-width: 1200px) 360px, (min-width: 768px) 33vw, 34vw"
+            className={cx(
+              "-z-20 object-cover transition duration-500 motion-safe:group-hover:scale-105",
+              selected ? "saturate-100" : "saturate-[.65] group-hover:saturate-100",
+            )}
+          />
+          {/* Darkest at the bottom, where the text sits, for AA contrast at any backdrop. */}
+          <span
+            aria-hidden="true"
+            className={cx(
+              "absolute inset-0 -z-10 bg-gradient-to-t from-midnight via-midnight/75 to-midnight/10",
+              selected && "bg-gradient-to-t from-midnight via-midnight/60 to-electric/30",
+            )}
+          />
+        </>
+      ) : null}
       {/* Selection is shown by the check and border, not color alone. */}
       {selected ? (
         <span
@@ -85,11 +126,21 @@ function ChoiceTile({ meta, selected, onClick }: { meta: ChoiceMeta; selected: b
           ✓
         </span>
       ) : null}
-      <span aria-hidden="true" className="text-2xl tablet:text-3xl">
-        {meta.emoji}
+      <span
+        aria-hidden="true"
+        className={cx(
+          "flex items-center justify-center transition-colors",
+          art ? "mb-2 h-8 w-8 rounded-lg backdrop-blur-sm tablet:h-10 tablet:w-10 tablet:rounded-xl" : "mb-1 h-10 w-10 rounded-xl tablet:mb-2 tablet:h-11 tablet:w-11",
+          selected ? "bg-electric text-text" : art ? "bg-midnight/60 text-soft-blue ring-1 ring-white/10" : "bg-electric/15 text-soft-blue",
+        )}
+      >
+        <OptionIcon name={meta.icon} size={art ? 18 : 22} />
       </span>
       <span className="text-sm font-semibold text-text tablet:text-base">{meta.title}</span>
-      <span className="hidden text-xs text-muted tablet:block">{meta.hint}</span>
+      <span className={cx("hidden text-xs tablet:block", art ? "text-text/80" : "text-muted")}>{meta.hint}</span>
+      {art ? (
+        <span className="mt-1 hidden truncate text-[11px] text-muted desktop:block">Still: {art.title}</span>
+      ) : null}
     </button>
   );
 }
@@ -99,12 +150,13 @@ type StepProps<T extends string> = {
   question: string;
   options: readonly T[];
   meta: Record<T, ChoiceMeta>;
+  art: Partial<Record<T, ArtMovie>> | undefined;
   value: T | null;
   onChange: (value: T | null) => void;
 };
 
 /** One numbered question with three big tiles; tapping the chosen tile again clears it. */
-function Step<T extends string>({ step, question, options, meta, value, onChange }: StepProps<T>) {
+function Step<T extends string>({ step, question, options, meta, art, value, onChange }: StepProps<T>) {
   const id = `step-${step}`;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
@@ -118,6 +170,7 @@ function Step<T extends string>({ step, question, options, meta, value, onChange
           <ChoiceTile
             key={option}
             meta={meta[option]}
+            art={art?.[option]}
             selected={value === option}
             onClick={() => onChange(value === option ? null : option)}
           />
@@ -223,6 +276,8 @@ type Status =
 type RecommendClientProps = {
   /** Shows the score breakdown under each result (?debug=1). */
   debug: boolean;
+  /** Backdrops for the choice tiles (lib/recommend-art.ts); null falls back to icons. */
+  art: RecommendArt | null;
 };
 
 async function fetchRecommendations(
@@ -240,7 +295,7 @@ async function fetchRecommendations(
 
 const PAGE = RECOMMEND_RESULT_COUNT;
 
-export function RecommendClient({ debug }: RecommendClientProps) {
+export function RecommendClient({ debug, art }: RecommendClientProps) {
   const [mood, setMood] = useState<Mood | null>(null);
   const [time, setTime] = useState<TimeOption | null>(null);
   const [experience, setExperience] = useState<Experience | null>(null);
@@ -357,13 +412,14 @@ export function RecommendClient({ debug }: RecommendClientProps) {
         </div>
 
         <div className="flex flex-col gap-8">
-          <Step step={1} question="How are you feeling?" options={MOODS} meta={MOOD_META} value={mood} onChange={setMood} />
-          <Step step={2} question="How much time do you have?" options={TIMES} meta={TIME_META} value={time} onChange={setTime} />
+          <Step step={1} question="How are you feeling?" options={MOODS} meta={MOOD_META} art={art?.mood} value={mood} onChange={setMood} />
+          <Step step={2} question="How much time do you have?" options={TIMES} meta={TIME_META} art={art?.time} value={time} onChange={setTime} />
           <Step
             step={3}
             question="What kind of watch?"
             options={EXPERIENCES}
             meta={EXPERIENCE_META}
+            art={art?.experience}
             value={experience}
             onChange={setExperience}
           />
@@ -373,6 +429,7 @@ export function RecommendClient({ debug }: RecommendClientProps) {
             question="How well-reviewed?"
             options={MIN_RATINGS}
             meta={MIN_RATING_META}
+            art={art?.rating}
             value={minRating}
             onChange={setMinRating}
           />
@@ -400,8 +457,8 @@ export function RecommendClient({ debug }: RecommendClientProps) {
                 className="h-11 w-full cursor-pointer accent-electric"
               />
               <div className="flex justify-between text-xs text-muted">
-                <span>🛡️ Popular favorites</span>
-                <span>🎲 Hidden gems</span>
+                <span>Popular favorites</span>
+                <span>Hidden gems</span>
               </div>
             </div>
           </section>
