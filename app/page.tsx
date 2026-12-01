@@ -1,5 +1,6 @@
 import { EndlessCatalogRow } from "@/components/movie/EndlessCatalogRow";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { HideSeenNote } from "@/components/ui/HideSeenNote";
 import { getHomeRows } from "@/lib/catalog";
 import { HomeTop } from "./home-top";
 
@@ -16,6 +17,7 @@ export default async function HomePage() {
       <HomeTop topRated={topRated} />
 
       <PageContainer className="flex flex-col gap-10">
+        <HideSeenNote />
         {rows.map((row) => (
           <EndlessCatalogRow
             key={row.title}
@@ -23,6 +25,7 @@ export default async function HomePage() {
             initial={row.movies}
             genre={row.genre}
             sort={row.sort}
+            respectHideSeen
           />
         ))}
       </PageContainer>

@@ -24,8 +24,19 @@ type AuthContextValue = {
   user: AuthUser | null;
   /** From public.profiles; null until loaded or when signed out. */
   displayName: string | null;
+  /** Settings → "Movies you've already seen": true = hide them on Home and in Search browsing. */
+  hideSeen: boolean;
+  /**
+   * Saves profile fields for the signed-in user (RLS: their own row). Applied
+   * right away; rolled back if the save fails. Resolves false on failure.
+   */
+  updateProfile: (changes: ProfileChanges) => Promise<boolean>;
   signOut: () => Promise<void>;
 };
+
+export type ProfileChanges = { displayName?: string; hideSeen?: boolean };
+
+type LoadedProfile = { userId: string; displayName: string; hideSeen: boolean };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -40,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [profile, setProfile] = useState<{ userId: string; displayName: string } | null>(null);
+  const [profile, setProfile] = useState<LoadedProfile | null>(null);
 
   useEffect(() => {
     const supabase = getSupabaseBrowser();
@@ -70,14 +81,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     getSupabaseBrowser()
       .from("profiles")
-      .select("display_name")
+      .select("*")
       .eq("id", userId)
       .maybeSingle()
       .then(({ data }) => {
         if (cancelled) return;
         // Same fallback the signup trigger uses, in case the read fails.
         const fallback = email?.split("@")[0] || "WatchNow member";
-        setProfile({ userId, displayName: data?.display_name ?? fallback });
+        // select("*") so a database without migration 0008 still loads (hide_seen absent = show).
+        setProfile({ userId, displayName: data?.display_name ?? fallback, hideSeen: data?.hide_seen ?? false });
       });
     return () => {
       cancelled = true;
@@ -90,12 +102,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     router.refresh();
   }, [router]);
 
+  const updateProfile = useCallback(
+    async (changes: ProfileChanges) => {
+      if (!userId || !profile || profile.userId !== userId) return false;
+      const previous = profile;
+      setProfile({
+        ...previous,
+        displayName: changes.displayName ?? previous.displayName,
+        hideSeen: changes.hideSeen ?? previous.hideSeen,
+      });
+      const update: { display_name?: string; hide_seen?: boolean } = {};
+      if (changes.displayName !== undefined) update.display_name = changes.displayName;
+      if (changes.hideSeen !== undefined) update.hide_seen = changes.hideSeen;
+      const { error } = await getSupabaseBrowser().from("profiles").update(update).eq("id", userId);
+      if (error) {
+        setProfile((current) => (current?.userId === previous.userId ? previous : current));
+        return false;
+      }
+      return true;
+    },
+    [userId, profile],
+  );
+
   // Ignore a profile that belongs to a previous user.
-  const displayName = profile && profile.userId === userId ? profile.displayName : null;
+  const own = profile && profile.userId === userId ? profile : null;
+  const displayName = own?.displayName ?? null;
+  const hideSeen = own?.hideSeen ?? false;
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, displayName, signOut }),
-    [status, user, displayName, signOut],
+    () => ({ status, user, displayName, hideSeen, updateProfile, signOut }),
+    [status, user, displayName, hideSeen, updateProfile, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

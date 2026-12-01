@@ -210,13 +210,12 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
                         Remove your rating first
                       </p>
                     ) : null}
-                    {watched ? null : (
-                      <FilterChip
-                        label="Watchlist"
-                        selected={onWatchlist}
-                        onClick={() => toggleWatchlist(current.id)}
-                      />
-                    )}
+                    {/* Watched: the same flag is the rewatch list. */}
+                    <FilterChip
+                      label={watched ? "Rewatch" : "Watchlist"}
+                      selected={onWatchlist}
+                      onClick={() => toggleWatchlist(current.id)}
+                    />
                   </div>
                 </>
               ) : (
@@ -228,9 +227,29 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
                       </button>
                     ) : null}
                     {watched ? (
-                      <span className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm font-medium text-muted">
-                        <span aria-hidden="true">✓</span> Watched
-                      </span>
+                      <>
+                        <span className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm font-medium text-muted">
+                          <span aria-hidden="true">✓</span> Watched
+                        </span>
+                        <button
+                          type="button"
+                          aria-pressed={onWatchlist}
+                          onClick={() => toggleWatchlist(current.id)}
+                          className={`${SECONDARY_BUTTON} ${
+                            onWatchlist
+                              ? "border-electric bg-raised text-text"
+                              : "border-border bg-panel text-text hover:bg-raised"
+                          }`}
+                        >
+                          {onWatchlist ? (
+                            <>
+                              <span aria-hidden="true">✓</span> On rewatch list
+                            </>
+                          ) : (
+                            "Add to rewatch list"
+                          )}
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"

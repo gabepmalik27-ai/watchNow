@@ -19,9 +19,10 @@ import { genresByWatchCount, topGenresByRating } from "@/lib/profile-stats";
 import { RATING_MAX, formatAudienceRating, ratingTendency } from "@/lib/rating-scale";
 import type { RecommendationResponse, RecommendedMovie } from "@/lib/recommender";
 import { tasteSummary } from "@/lib/taste-summary";
+import type { CatalogMovie } from "@/types/movie";
 import { useEndlessRecommendations } from "@/lib/use-endless";
 import { useMoviesByIds } from "@/lib/use-movies-by-ids";
-import { stillRecommendable } from "@/lib/user-movie-rules";
+import { isOnRewatchList, isOnWatchlist, stillRecommendable } from "@/lib/user-movie-rules";
 import { useUserState } from "@/lib/user-state";
 import { ForYouActivity } from "./for-you-activity";
 import { ForYouCharts } from "./for-you-charts";
@@ -33,6 +34,7 @@ const TABS: TabItem[] = [
   { id: "overview", label: "Overview" },
   { id: "ratings", label: "My Ratings" },
   { id: "watchlist", label: "Watchlist" },
+  { id: "rewatch", label: "Rewatch" },
   { id: "preferences", label: "Preferences" },
   { id: "statistics", label: "Statistics" },
   { id: "activity", label: "Activity" },
@@ -89,7 +91,11 @@ export function ForYouClient({ recommendations: firstPage, hasMore, debug }: For
   });
 
   const { movies: watchlistMovies } = useMoviesByIds(
-    userMovies.filter((um) => um.on_watchlist && !um.watched).map((um) => um.movie_id),
+    userMovies.filter(isOnWatchlist).map((um) => um.movie_id),
+    recommended,
+  );
+  const { movies: rewatchMovies } = useMoviesByIds(
+    userMovies.filter(isOnRewatchList).map((um) => um.movie_id),
     recommended,
   );
 
@@ -228,30 +234,20 @@ export function ForYouClient({ recommendations: firstPage, hasMore, debug }: For
               onAction={() => router.push("/")}
             />
           ) : (
-            <div className="grid grid-cols-2 gap-6 tablet:grid-cols-3 desktop:grid-cols-5">
-              {watchlistMovies.map((movie) => (
-                <div key={movie.id} className="group relative flex flex-col gap-2">
-                  <MovieDetailButton movie={movie} className="flex flex-col gap-2">
-                    <PosterBlock movie={movie} />
-                    <span className="flex flex-col gap-2 px-1">
-                      <span className="truncate text-sm font-medium text-text">{movie.title}</span>
-                      <span className="text-xs text-muted">
-                        {movie.release_year !== null ? `${movie.release_year} · ` : null}
-                        <span className="text-rating">{formatAudienceRating(movie.vote_average, movie.vote_count)}</span>
-                      </span>
-                    </span>
-                  </MovieDetailButton>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${movie.title} from watchlist`}
-                    onClick={() => toggleWatchlist(movie.id)}
-                    className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-midnight/80 text-text opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric group-hover:opacity-100 group-focus-within:opacity-100"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
+            <SavedMoviesGrid movies={watchlistMovies} listName="watchlist" onRemove={toggleWatchlist} />
+          )
+        ) : null}
+
+        {activeTab === "rewatch" ? (
+          rewatchMovies.length === 0 ? (
+            <EmptyState
+              title="Nothing to rewatch yet"
+              description="Add movies you've seen to watch them again: open one and choose “Add to rewatch list”."
+              actionLabel="See your ratings"
+              onAction={() => setActiveTab("ratings")}
+            />
+          ) : (
+            <SavedMoviesGrid movies={rewatchMovies} listName="rewatch list" onRemove={toggleWatchlist} />
           )
         ) : null}
 
@@ -262,5 +258,43 @@ export function ForYouClient({ recommendations: firstPage, hasMore, debug }: For
         {activeTab === "activity" ? <ForYouActivity known={recommended} /> : null}
       </PageContainer>
     </main>
+  );
+}
+
+/** The Watchlist and Rewatch tabs: posters with a remove button. */
+function SavedMoviesGrid({
+  movies,
+  listName,
+  onRemove,
+}: {
+  movies: CatalogMovie[];
+  listName: string;
+  onRemove: (movieId: number) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-6 tablet:grid-cols-3 desktop:grid-cols-5">
+      {movies.map((movie) => (
+        <div key={movie.id} className="group relative flex flex-col gap-2">
+          <MovieDetailButton movie={movie} className="flex flex-col gap-2">
+            <PosterBlock movie={movie} />
+            <span className="flex flex-col gap-2 px-1">
+              <span className="truncate text-sm font-medium text-text">{movie.title}</span>
+              <span className="text-xs text-muted">
+                {movie.release_year !== null ? `${movie.release_year} · ` : null}
+                <span className="text-rating">{formatAudienceRating(movie.vote_average, movie.vote_count)}</span>
+              </span>
+            </span>
+          </MovieDetailButton>
+          <button
+            type="button"
+            aria-label={`Remove ${movie.title} from ${listName}`}
+            onClick={() => onRemove(movie.id)}
+            className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-midnight/80 text-text opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric group-hover:opacity-100 group-focus-within:opacity-100"
+          >
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }

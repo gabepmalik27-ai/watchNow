@@ -19,6 +19,8 @@ import {
   applyToggleNotInterested,
   applyToggleWatched,
   applyToggleWatchlist,
+  isOnRewatchList,
+  isOnWatchlist,
 } from "@/lib/user-movie-rules";
 import type { UserMovie } from "@/types/movie";
 
@@ -45,12 +47,15 @@ type UserStateContextValue = {
   undoLastRating: () => void;
   lastRating: LastRating | null;
   toggleWatched: (movieId: number) => void;
+  /** Watchlist for an unwatched movie, rewatch list for a watched one. */
   toggleWatchlist: (movieId: number) => void;
   /** Flips "not interested"; calling it again is the Undo. */
   toggleNotInterested: (movieId: number) => void;
   watchedCount: number;
   ratedCount: number;
+  /** First-time watchlist only (not the rewatch list). */
   watchlistCount: number;
+  rewatchCount: number;
   averageRating: number;
   /** False until the signed-in user's saved rows have loaded. */
   loaded: boolean;
@@ -342,8 +347,7 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
     (movieId: number) => {
       if (!userIdRef.current) return;
       const current = userMoviesRef.current;
-      const next = applyToggleWatchlist(current.find((m) => m.movie_id === movieId), movieId);
-      if (next) apply(movieId, upsert(current, next));
+      apply(movieId, upsert(current, applyToggleWatchlist(current.find((m) => m.movie_id === movieId), movieId)));
     },
     [apply],
   );
@@ -362,10 +366,8 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
     [userMovies],
   );
 
-  const watchlistCount = useMemo(
-    () => userMovies.filter((m) => m.on_watchlist && !m.watched).length,
-    [userMovies],
-  );
+  const watchlistCount = useMemo(() => userMovies.filter(isOnWatchlist).length, [userMovies]);
+  const rewatchCount = useMemo(() => userMovies.filter(isOnRewatchList).length, [userMovies]);
 
   const ratedMovies = useMemo(
     () => userMovies.filter((m) => m.rating !== null),
@@ -393,6 +395,7 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
       watchedCount,
       ratedCount: ratedMovies.length,
       watchlistCount,
+      rewatchCount,
       averageRating,
       loaded,
     }),
@@ -410,6 +413,7 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
       watchedCount,
       ratedMovies.length,
       watchlistCount,
+      rewatchCount,
       averageRating,
       loaded,
     ],
