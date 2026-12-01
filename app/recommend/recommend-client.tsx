@@ -14,6 +14,7 @@ import { cx } from "@/lib/cx";
 import { formatAudienceRating } from "@/lib/rating-scale";
 import type { ArtMovie, RecommendArt } from "@/lib/recommend-art";
 import { tmdbImageLoader } from "@/lib/tmdb-image";
+import { timeLabel } from "@/lib/recommender/context";
 import type {
   CalibrationInfo,
   PreferencesInfo,
@@ -47,6 +48,11 @@ const MOOD_META: Record<Mood, ChoiceMeta> = {
   Funny: { icon: "funny", title: "Funny", hint: "Laughs guaranteed" },
   Exciting: { icon: "exciting", title: "Exciting", hint: "Edge of your seat" },
   Relaxing: { icon: "relaxing", title: "Relaxing", hint: "Cozy and low-stakes" },
+  Romantic: { icon: "romantic", title: "Romantic", hint: "Love is in the air" },
+  Scary: { icon: "scary", title: "Scary", hint: "Lights off, if you dare" },
+  Emotional: { icon: "emotional", title: "Emotional", hint: "Bring tissues" },
+  Magical: { icon: "magical", title: "Magical", hint: "Escape to another world" },
+  Inspired: { icon: "inspired", title: "Inspired", hint: "True stories and underdogs" },
 };
 const TIME_META: Record<TimeOption, ChoiceMeta> = {
   "<90": { icon: "time-short", title: "Under 90 min", hint: "A quick one" },
@@ -72,13 +78,20 @@ const TILE_STILL_BASE_MS = 6000;
 const TILE_STILL_SPREAD_MS = 3000;
 /** Cross-fade length; keep in sync with duration-1000 below. */
 const TILE_STILL_FADE_MS = 1000;
-/** Tiles on the page (4 steps × 3 options), for spreading their timings. */
-const TILE_COUNT = 12;
+/** Tiles on the page, for spreading their timings (17: 8 moods + 3 + 3 + 3). */
+const TILE_COUNT = MOODS.length + TIMES.length + EXPERIENCES.length + MIN_RATINGS.length;
+/** Where each step's first tile sits in that count. */
+const FIRST_TILE = {
+  mood: 0,
+  time: MOODS.length,
+  experience: MOODS.length + TIMES.length,
+  rating: MOODS.length + TIMES.length + EXPERIENCES.length,
+} as const;
 
 /**
  * Each tile's own rhythm, from its place on the page, so neighbours never
  * change together: a period between BASE and BASE + SPREAD, and a first
- * change 2–8 s after load. 5 and 7 share no factor with 12, so every tile
+ * change 2–8 s after load. 5 and 7 share no factor with 17, so every tile
  * gets a different step.
  */
 function tileTiming(position: number): { period: number; firstDelay: number } {
@@ -93,7 +106,7 @@ type ChoiceTileProps = {
   meta: ChoiceMeta;
   /** Catalog movies that fit the option, best first; without any the tile is icon-only. */
   stills: readonly ArtMovie[];
-  /** The tile's place on the page (0–11), which sets its rotation rhythm. */
+  /** The tile's place on the page (0 to TILE_COUNT − 1), which sets its rotation rhythm. */
   position: number;
   /** Page-level stop: the Pause control or reduced motion. */
   rotationPaused: boolean;
@@ -229,39 +242,71 @@ function ChoiceTile({ meta, stills, position, rotationPaused, selected, onClick 
 type StepProps<T extends string> = {
   step: number;
   question: string;
+  /** Shown after the question, e.g. "(optional)". */
+  note: string;
   options: readonly T[];
   meta: Record<T, ChoiceMeta>;
   art: Partial<Record<T, ArtMovie[]>> | undefined;
+  /** The first tile's place on the page (FIRST_TILE). */
+  firstTile: number;
   rotationPaused: boolean;
-  value: T | null;
-  onChange: (value: T | null) => void;
+  selected: readonly T[];
+  /** Tapping a tile: select it, or clear it when it's already selected. */
+  onToggle: (option: T) => void;
 };
 
-/** One numbered question with three big tiles; tapping the chosen tile again clears it. */
-function Step<T extends string>({ step, question, options, meta, art, rotationPaused, value, onChange }: StepProps<T>) {
+/** One numbered question with big tiles; tapping a chosen tile again clears it. */
+function Step<T extends string>({
+  step,
+  question,
+  note,
+  options,
+  meta,
+  art,
+  firstTile,
+  rotationPaused,
+  selected,
+  onToggle,
+}: StepProps<T>) {
   const id = `step-${step}`;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="flex items-center gap-3 text-base font-semibold text-text tablet:text-lg">
-        <StepNumber n={step} done={value !== null} />
+        <StepNumber n={step} done={selected.length > 0} />
         {question}
-        <span className="text-xs font-normal text-muted">(optional)</span>
+        <span className="text-xs font-normal text-muted">{note}</span>
       </h2>
-      <div className="grid grid-cols-3 gap-2 tablet:gap-4">
+      <div
+        className={cx(
+          "grid gap-2 tablet:gap-4",
+          options.length > 4 ? "grid-cols-2 tablet:grid-cols-4" : "grid-cols-3",
+        )}
+      >
         {options.map((option, i) => (
           <ChoiceTile
             key={option}
             meta={meta[option]}
             stills={art?.[option] ?? []}
-            position={(step - 1) * options.length + i}
+            position={firstTile + i}
             rotationPaused={rotationPaused}
-            selected={value === option}
-            onClick={() => onChange(value === option ? null : option)}
+            selected={selected.includes(option)}
+            onClick={() => onToggle(option)}
           />
         ))}
       </div>
     </section>
   );
+}
+
+/** onToggle for a pick-several step: flips the tapped option, keeping the list in `order`. */
+function toggleMany<T>(order: readonly T[], set: (update: (current: T[]) => T[]) => void) {
+  return (option: T) =>
+    set((current) => order.filter((o) => (o === option ? !current.includes(o) : current.includes(o))));
+}
+
+/** onToggle for a pick-one step: the tapped option, or nothing if it was already chosen. */
+function toggleOne<T>(set: (update: (current: T | null) => T | null) => void) {
+  return (option: T) => set((current) => (current === option ? null : option));
 }
 
 function StepNumber({ n, done }: { n: number; done: boolean }) {
@@ -380,8 +425,10 @@ async function fetchRecommendations(
 const PAGE = RECOMMEND_RESULT_COUNT;
 
 export function RecommendClient({ debug, art }: RecommendClientProps) {
-  const [mood, setMood] = useState<Mood | null>(null);
-  const [time, setTime] = useState<TimeOption | null>(null);
+  /** Moods to blend (kept in MOODS order). */
+  const [mood, setMood] = useState<Mood[]>([]);
+  /** Runtime bands, any of which fits (kept in TIMES order). */
+  const [time, setTime] = useState<TimeOption[]>([]);
   const [experience, setExperience] = useState<Experience | null>(null);
   const [minRating, setMinRating] = useState<MinRating | null>(null);
   const [discovery, setDiscovery] = useState(DISCOVERY_DEFAULT);
@@ -483,8 +530,8 @@ export function RecommendClient({ debug, art }: RecommendClientProps) {
   }
 
   const chosen = [
-    mood ? MOOD_META[mood].title : null,
-    time ? TIME_META[time].title : null,
+    mood.length > 0 ? mood.map((m) => MOOD_META[m].title).join(" + ") : null,
+    timeLabel(time),
     experience ? EXPERIENCE_META[experience].title : null,
     minRating ? MIN_RATING_META[minRating].title : null,
   ].filter((x): x is string => x !== null);
@@ -518,26 +565,54 @@ export function RecommendClient({ debug, art }: RecommendClientProps) {
         </div>
 
         <div className="flex flex-col gap-8">
-          <Step step={1} question="How are you feeling?" options={MOODS} meta={MOOD_META} art={art?.mood} rotationPaused={rotationPaused} value={mood} onChange={setMood} />
-          <Step step={2} question="How much time do you have?" options={TIMES} meta={TIME_META} art={art?.time} rotationPaused={rotationPaused} value={time} onChange={setTime} />
+          <Step
+            step={1}
+            question="How are you feeling?"
+            note="(optional · mix as many as you like)"
+            options={MOODS}
+            meta={MOOD_META}
+            art={art?.mood}
+            firstTile={FIRST_TILE.mood}
+            rotationPaused={rotationPaused}
+            selected={mood}
+            onToggle={toggleMany(MOODS, setMood)}
+          />
+          <Step
+            step={2}
+            question="How much time do you have?"
+            note="(optional · pick any that work)"
+            options={TIMES}
+            meta={TIME_META}
+            art={art?.time}
+            firstTile={FIRST_TILE.time}
+            rotationPaused={rotationPaused}
+            selected={time}
+            onToggle={toggleMany(TIMES, setTime)}
+          />
           <Step
             step={3}
             question="What kind of watch?"
+            note="(optional)"
             options={EXPERIENCES}
             meta={EXPERIENCE_META}
-            art={art?.experience} rotationPaused={rotationPaused}
-            value={experience}
-            onChange={setExperience}
+            art={art?.experience}
+            firstTile={FIRST_TILE.experience}
+            rotationPaused={rotationPaused}
+            selected={experience ? [experience] : []}
+            onToggle={toggleOne(setExperience)}
           />
 
           <Step
             step={4}
             question="How well-reviewed?"
+            note="(optional)"
             options={MIN_RATINGS}
             meta={MIN_RATING_META}
-            art={art?.rating} rotationPaused={rotationPaused}
-            value={minRating}
-            onChange={setMinRating}
+            art={art?.rating}
+            firstTile={FIRST_TILE.rating}
+            rotationPaused={rotationPaused}
+            selected={minRating ? [minRating] : []}
+            onToggle={toggleOne(setMinRating)}
           />
 
           <section aria-labelledby="step-5" className="flex flex-col gap-3">

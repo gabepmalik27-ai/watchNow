@@ -7,6 +7,11 @@ export type OptionIconName =
   | "funny"
   | "exciting"
   | "relaxing"
+  | "romantic"
+  | "scary"
+  | "emotional"
+  | "magical"
+  | "inspired"
   | "time-short"
   | "time-standard"
   | "time-long"
@@ -92,6 +97,44 @@ export function OptionIcon({ name, size = 24 }: { name: OptionIconName; size?: n
       return (
         <svg width={size} height={size} {...common}>
           <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
+        </svg>
+      );
+    case "romantic":
+      return (
+        <svg width={size} height={size} {...common}>
+          <path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z" />
+        </svg>
+      );
+    case "scary":
+      // A ghost.
+      return (
+        <svg width={size} height={size} {...common}>
+          <path d="M5 21V11a7 7 0 0 1 14 0v10l-2.3-1.8L14.3 21 12 19.2 9.7 21l-2.4-1.8L5 21Z" />
+          <path d="M9.5 11h.01M14.5 11h.01" strokeWidth={2.5} />
+        </svg>
+      );
+    case "emotional":
+      // A teardrop.
+      return (
+        <svg width={size} height={size} {...common}>
+          <path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11Z" />
+          <path d="M9.5 14.5a2.5 2.5 0 0 0 2 2.4" />
+        </svg>
+      );
+    case "magical":
+      // A wand with a spark.
+      return (
+        <svg width={size} height={size} {...common}>
+          <path d="m4 20 10-10" />
+          <path d="M17 3v4M15 5h4M20 10v2M19 11h2M11 3v2M10 4h2" />
+        </svg>
+      );
+    case "inspired":
+      // A mountain with a flag on top.
+      return (
+        <svg width={size} height={size} {...common}>
+          <path d="m3 20 7-11 4 6 2-3 5 8H3Z" />
+          <path d="M10 9V3l4 1.5-4 1.5" />
         </svg>
       );
     case "time-short":
