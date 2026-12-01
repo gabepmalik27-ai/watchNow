@@ -106,7 +106,7 @@ This is the only task list; do not create a separate one. When a teammate asks w
 - [x] 2. Switch ratings to the 1–10 scale, with 6 labeled "average"
 - [ ] 3. **(Fri 11/20)** "Tonight" group sync: a temporary link that combines several people's recommendations into one, with adjustable weights per person
 - [ ] 4. **(Wed 11/18)** Check-in with Matt on the algorithm PR
-- [ ] 5. **(Sat 11/21)** Add a README note that Supabase "Confirm email" must stay off; review the npm audit notice (no `--force`)
+- [x] 5. **(Sat 11/21)** Add a README note that Supabase "Confirm email" must stay off; review the npm audit notice (no `--force`)
 - [ ] 6. **(Sun 11/22)** Demo prep: script, seeded demo accounts, rehearsal, and confirm Supabase isn't paused
 
 ### Matt — Algorithm & recommendations
