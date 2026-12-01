@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Panel } from "@/components/ui/Panel";
@@ -185,6 +186,14 @@ export function LoginClient({ next }: LoginClientProps) {
               onChange={(event) => setPassword(event.target.value)}
               error={fieldErrors.password}
             />
+            {signUp ? null : (
+              <Link
+                href="/forgot-password"
+                className="-mt-2 inline-flex min-h-11 w-fit items-center rounded text-sm font-medium text-soft-blue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+              >
+                Forgot your password?
+              </Link>
+            )}
 
             {formError ? (
               <p
