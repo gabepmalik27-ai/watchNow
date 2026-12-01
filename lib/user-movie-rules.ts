@@ -51,3 +51,18 @@ export function applyToggleWatchlist(row: UserMovie | undefined, movieId: number
   if (base.watched) return null;
   return { ...base, on_watchlist: !base.on_watchlist };
 }
+
+/** Flips "not interested". Independent of watched and watchlist, so it never breaks an invariant. */
+export function applyToggleNotInterested(row: UserMovie | undefined, movieId: number): UserMovie {
+  const base = row ?? emptyUserMovie(movieId);
+  return { ...base, not_interested: !base.not_interested };
+}
+
+/**
+ * Whether a recommendation row should still show this movie: not rated,
+ * watched or watchlisted since the server scored the list. Dismissed movies
+ * stay, so the card can offer Undo; the server leaves them out of the next list.
+ */
+export function stillRecommendable(row: UserMovie | undefined): boolean {
+  return !row || (row.rating === null && !row.watched && !row.on_watchlist);
+}

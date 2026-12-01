@@ -42,6 +42,7 @@ export function DiagnosticsPanel({
       <p className="font-semibold text-text">
         {d.returned} of {d.requested} requested · pool {d.poolSize}
         {short ? " · short list" : ""}
+        {d.rotation ? ` · rotated from top ${d.rotation.depth} (day ${d.rotation.day})` : ""}
       </p>
       {reasons.length > 0 ? (
         <ul className="mt-2 flex list-disc flex-col gap-1 pl-4">

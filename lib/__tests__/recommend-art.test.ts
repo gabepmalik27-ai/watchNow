@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ART_DEPTH_PER_TILE,
   ART_STILLS_PER_TILE,
-  artDay,
   pickRecommendArt,
   type RecommendArt,
 } from "../recommend-art";
@@ -154,8 +153,4 @@ describe("pickRecommendArt", () => {
     });
   });
 
-  it("artDay counts whole UTC days", () => {
-    expect(artDay(Date.UTC(1970, 0, 1, 23, 59))).toBe(0);
-    expect(artDay(Date.UTC(1970, 0, 2))).toBe(1);
-  });
 });

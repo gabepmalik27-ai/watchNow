@@ -67,6 +67,8 @@ export type RankDiagnostics = {
   removedByDirectorCap: number;
   /** Scored but dropped because the catalog row was missing (set by the server). */
   missingFromCatalog: number;
+  /** Set when the list is a daily rotation (rotate.ts): drawn from the top `depth` on UTC day `day`. */
+  rotation?: { depth: number; day: number };
 };
 
 /** Genre → share; a plain object so it survives JSON. */

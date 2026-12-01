@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getCatalogClient } from "@/lib/supabase-server";
+import { BROWSE_PAGE_SIZE, BROWSE_TOP_RATED_MIN_VOTES, type BrowseSort } from "@/lib/browse";
 import type { CatalogMovie, SearchResult } from "@/types/movie";
 
 /**
@@ -17,7 +18,12 @@ const SEARCH_LIMIT = 40;
 const TOP_RATED_MIN_VOTES = 2000;
 export const HOME_GENRES = ["Action", "Comedy", "Drama", "Science Fiction", "Horror"] as const;
 
-export type HomeRow = { title: string; movies: CatalogMovie[] };
+export type HomeRow = {
+  title: string;
+  movies: CatalogMovie[];
+  /** Where "See all" goes: Search's browse mode for the same list, uncapped. */
+  seeAllHref: string;
+};
 
 function movies() {
   return getCatalogClient().from("movies").select(CATALOG_COLUMNS);
@@ -46,11 +52,45 @@ export async function getHomeRows(): Promise<HomeRow[]> {
   ]);
 
   return [
-    { title: "Trending Now", movies: unwrap(trending) },
-    { title: "New Releases", movies: unwrap(newReleases) },
-    { title: "Top Rated", movies: unwrap(topRated) },
-    ...HOME_GENRES.map((genre, index) => ({ title: genre, movies: unwrap(genreRows[index]) })),
+    { title: "Trending Now", movies: unwrap(trending), seeAllHref: "/search?sort=popular" },
+    { title: "New Releases", movies: unwrap(newReleases), seeAllHref: "/search?sort=new" },
+    { title: "Top Rated", movies: unwrap(topRated), seeAllHref: "/search?sort=top" },
+    ...HOME_GENRES.map((genre, index) => ({
+      title: genre,
+      movies: unwrap(genreRows[index]),
+      seeAllHref: `/search?${new URLSearchParams({ genre })}`,
+    })),
   ];
+}
+
+export type BrowsePage = { movies: CatalogMovie[]; hasMore: boolean };
+
+/**
+ * One page of browse mode: every movie (or one genre's), sorted. Each sort
+ * ends with id, so pages never overlap or skip a movie.
+ */
+export async function browseMovies({
+  genre,
+  sort,
+  page,
+}: {
+  genre: string | null;
+  sort: BrowseSort;
+  page: number;
+}): Promise<BrowsePage> {
+  let query = movies();
+  if (genre) query = query.contains("genres", [genre]);
+  if (sort === "popular") query = query.order("popularity", DESC);
+  if (sort === "top") {
+    query = query.gte("vote_count", BROWSE_TOP_RATED_MIN_VOTES).order("vote_average", DESC).order("vote_count", DESC);
+  }
+  if (sort === "new") {
+    query = query.lte("release_date", new Date().toISOString().slice(0, 10)).order("release_date", DESC);
+  }
+  const from = page * BROWSE_PAGE_SIZE;
+  // One extra row says whether there's another page.
+  const rows = unwrap(await query.order("id", { ascending: true }).range(from, from + BROWSE_PAGE_SIZE));
+  return { movies: rows.slice(0, BROWSE_PAGE_SIZE), hasMore: rows.length > BROWSE_PAGE_SIZE };
 }
 
 /** Rows for the given ids, in the order the ids were given. Missing ids are dropped. */

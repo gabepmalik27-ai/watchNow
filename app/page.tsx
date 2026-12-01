@@ -17,7 +17,7 @@ export default async function HomePage() {
 
       <PageContainer className="flex flex-col gap-10">
         {rows.map((row) => (
-          <MovieRow key={row.title} title={row.title} movies={row.movies} />
+          <MovieRow key={row.title} title={row.title} movies={row.movies} seeAllHref={row.seeAllHref} />
         ))}
       </PageContainer>
     </main>

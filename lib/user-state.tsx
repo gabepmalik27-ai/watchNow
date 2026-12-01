@@ -16,9 +16,9 @@ import { getSupabaseBrowser } from "@/lib/supabase-browser";
 import {
   applyRating,
   applyRemoveRating,
+  applyToggleNotInterested,
   applyToggleWatched,
   applyToggleWatchlist,
-  emptyUserMovie,
 } from "@/lib/user-movie-rules";
 import type { UserMovie } from "@/types/movie";
 
@@ -46,7 +46,8 @@ type UserStateContextValue = {
   lastRating: LastRating | null;
   toggleWatched: (movieId: number) => void;
   toggleWatchlist: (movieId: number) => void;
-  setNotInterested: (movieId: number) => void;
+  /** Flips "not interested"; calling it again is the Undo. */
+  toggleNotInterested: (movieId: number) => void;
   watchedCount: number;
   ratedCount: number;
   watchlistCount: number;
@@ -347,12 +348,11 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
     [apply],
   );
 
-  const setNotInterested = useCallback(
+  const toggleNotInterested = useCallback(
     (movieId: number) => {
       if (!userIdRef.current) return;
       const current = userMoviesRef.current;
-      const existing = current.find((m) => m.movie_id === movieId) ?? emptyUserMovie(movieId);
-      apply(movieId, upsert(current, { ...existing, not_interested: true }));
+      apply(movieId, upsert(current, applyToggleNotInterested(current.find((m) => m.movie_id === movieId), movieId)));
     },
     [apply],
   );
@@ -389,7 +389,7 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
       lastRating,
       toggleWatched,
       toggleWatchlist,
-      setNotInterested,
+      toggleNotInterested,
       watchedCount,
       ratedCount: ratedMovies.length,
       watchlistCount,
@@ -406,7 +406,7 @@ export function UserStateProvider({ children }: { children: ReactNode }) {
       lastRating,
       toggleWatched,
       toggleWatchlist,
-      setNotInterested,
+      toggleNotInterested,
       watchedCount,
       ratedMovies.length,
       watchlistCount,
