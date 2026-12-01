@@ -259,8 +259,15 @@ export const CALIBRATION_CANDIDATES = 100;
 export const POOL_SIZE = 2000;
 /** PostgREST returns at most 1000 rows per request. */
 export const POOL_PAGE_SIZE = 1000;
-/** For You and Home's personalized row. */
+/** For You and Home's personalized row: how many are shown. */
 export const FOR_YOU_LIMIT = 20;
+/**
+ * For You is ranked this deep, and each day shows FOR_YOU_LIMIT of them
+ * (rotate.ts), so the list isn't the same every visit.
+ */
+export const FOR_YOU_ROTATION_DEPTH = 40;
+/** The top results that never rotate out: the #1 pick stays put. */
+export const FOR_YOU_PINNED = 1;
 /** Recommend shows this many results, and "Show more" adds this many more… */
 export const RECOMMEND_RESULT_COUNT = 10;
 /** …up to this many. */

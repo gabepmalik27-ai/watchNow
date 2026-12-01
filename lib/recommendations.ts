@@ -2,7 +2,8 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { getMoviesByIds } from "@/lib/catalog";
-import { artDay, pickRecommendArt, type RecommendArt } from "@/lib/recommend-art";
+import { utcDay } from "@/lib/day";
+import { pickRecommendArt, type RecommendArt } from "@/lib/recommend-art";
 import { fetchFeatureMovies, fetchPool } from "@/lib/recommendation-pool";
 import {
   rankForContext,
@@ -11,7 +12,13 @@ import {
   type RecommendationResponse,
   type RecommendationSet,
 } from "@/lib/recommender";
-import { FOR_YOU_LIMIT, RECOMMEND_RESULT_COUNT } from "@/lib/recommender/constants";
+import {
+  FOR_YOU_LIMIT,
+  FOR_YOU_PINNED,
+  FOR_YOU_ROTATION_DEPTH,
+  RECOMMEND_RESULT_COUNT,
+} from "@/lib/recommender/constants";
+import { rotateForDay } from "@/lib/recommender/rotate";
 import { EMPTY_PREFERENCES } from "@/lib/recommender/preferences";
 import { preferenceOptions, type PreferenceOptions } from "@/lib/preference-options";
 import { createSupabaseServerClient, getCatalogClient } from "@/lib/supabase-server";
@@ -98,7 +105,11 @@ export async function getForYouRecommendations(
 ): Promise<RecommendationResponse | null> {
   const inputs = await loadInputs();
   if (!inputs) return null;
-  return hydrate(rankForYou({ ...inputs, now: new Date(), limit }));
+  // Ranked deeper than shown; each UTC day shows a different `limit` of them
+  // (the #1 pick stays), so the list isn't the same every visit.
+  const now = new Date();
+  const deep = rankForYou({ ...inputs, now, limit: Math.max(limit, FOR_YOU_ROTATION_DEPTH) });
+  return hydrate(rotateForDay(deep, utcDay(now.getTime()), { pinned: FOR_YOU_PINNED, show: limit }));
 }
 
 export async function getContextRecommendations(
@@ -159,7 +170,7 @@ export async function saveUserPreferences(preferences: UserPreferences): Promise
  */
 export async function getRecommendArt(): Promise<RecommendArt | null> {
   try {
-    return pickRecommendArt(await getPool(), artDay(Date.now()));
+    return pickRecommendArt(await getPool(), utcDay(Date.now()));
   } catch (error) {
     console.error("[recommend] tile art unavailable", error);
     return null;

@@ -6,6 +6,8 @@ import { MovieRowSkeleton } from "@/components/movie/MovieRowSkeleton";
 import { RecommendationCard } from "@/components/movie/RecommendationCard";
 import { PersonalizePrompt } from "@/components/ui/PersonalizePrompt";
 import { useAuth } from "@/lib/auth";
+import { stillRecommendable } from "@/lib/user-movie-rules";
+import { useUserState } from "@/lib/user-state";
 import type { RecommendationResponse } from "@/lib/recommender";
 
 export type HomeRecommendationsState =
@@ -55,15 +57,23 @@ export function HomeRecommendedRow({ state }: { state: HomeRecommendationsState 
   if (state.status === "signed-out") return null;
   if (state.status === "loading") return <MovieRowSkeleton />;
   // The rest of Home still works; a failed or empty row just stays hidden.
-  if (state.status === "error" || state.data.results.length === 0) return null;
+  if (state.status === "error") return null;
+  return <ReadyRow data={state.data} />;
+}
 
-  const reasons = new Map(state.data.results.map((r) => [r.movie.id, r.reason]));
+function ReadyRow({ data }: { data: RecommendationResponse }) {
+  const { getUserMovie } = useUserState();
+  // Drop anything rated, watched or watchlisted since the list was scored, right away.
+  const results = data.results.filter(({ movie }) => stillRecommendable(getUserMovie(movie.id)));
+  if (results.length === 0) return null;
+
+  const reasons = new Map(results.map((r) => [r.movie.id, r.reason]));
   return (
     <div className="flex flex-col gap-4">
-      <PersonalizePrompt ratedCount={state.data.ratedCount} />
+      <PersonalizePrompt ratedCount={data.ratedCount} />
       <MovieRow
         title="Recommended for you"
-        movies={state.data.results.map((r) => r.movie)}
+        movies={results.map((r) => r.movie)}
         renderItem={(movie) => <RecommendationCard movie={movie} reason={reasons.get(movie.id) ?? ""} />}
       />
     </div>

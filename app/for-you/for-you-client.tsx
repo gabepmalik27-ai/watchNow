@@ -20,6 +20,7 @@ import { RATING_MAX, formatAudienceRating, ratingTendency } from "@/lib/rating-s
 import type { RecommendationResponse, RecommendedMovie } from "@/lib/recommender";
 import { tasteSummary } from "@/lib/taste-summary";
 import { useMoviesByIds } from "@/lib/use-movies-by-ids";
+import { stillRecommendable } from "@/lib/user-movie-rules";
 import { useUserState } from "@/lib/user-state";
 import { ForYouActivity } from "./for-you-activity";
 import { ForYouCharts } from "./for-you-charts";
@@ -60,10 +61,7 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
 
   // Drop anything touched since the server scored the list, so a rating made
   // here takes the movie out of the row right away.
-  const recommendedRow = recommendations.filter(({ movie }) => {
-    const um = getUserMovie(movie.id);
-    return !um || (um.rating === null && !um.watched && !um.on_watchlist && !um.not_interested);
-  });
+  const recommendedRow = recommendations.filter(({ movie }) => stillRecommendable(getUserMovie(movie.id)));
   const recommended = recommendations.map((r) => r.movie);
   const reasons = new Map(recommendations.map((r) => [r.movie.id, r.reason]));
 
@@ -111,7 +109,9 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
     .find(({ movie }) => movie.backdrop_path)?.movie;
   const headerBackdrop = favourite ?? recommendedRow.find(({ movie }) => movie.backdrop_path)?.movie ?? null;
 
-  const [topPick, ...morePicks] = recommendedRow;
+  // The featured slot skips dismissed movies; in the row they stay as an Undo panel.
+  const topPick = recommendedRow.find(({ movie }) => !getUserMovie(movie.id)?.not_interested);
+  const morePicks = recommendedRow.filter((r) => r !== topPick);
 
   return (
     <main className="pb-16 pt-8">

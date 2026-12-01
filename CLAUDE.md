@@ -134,6 +134,8 @@ This is the only task list; do not create a separate one. When a teammate asks w
 Items marked ⚠ conflict with the current phase's scope or rules above; update those rules before building them.
 
 - [x] **Rotating stills on Recommend tiles** (demo feedback): each choice tile cross-fades between several fitting movie stills, at staggered intervals, with a new set each day
+- [x] **Fresher recommendations** (feedback): "Not for me" / "Not interested" with Undo on recommendation cards and in the movie dialog; For You and Home's row rotate daily from the top 40 (the #1 pick stays)
+- [x] **Browse everything** (feedback): "See all" on every Home row opens Search's browse mode (genre or all movies, Popular / Top rated / Newest, paged); genre words like "animated" or "sci-fi" lead with that genre
 - [ ] **Onboarding right after sign-up** (demo feedback): prompt 5–10 ratings so every new account starts building a profile. Same work as Grant's task 2.
 - [ ] ⚠ **Friends page** (demo feedback): add friends, see what they've watched and how they rated it. Reads another user's data, which is out of scope now; needs friend-request consent and RLS policies.
 - [ ] ⚠ **Watch together** (demo feedback): temporarily connect two or more profiles for one combined recommendation. Builds on Gabriel's task 3 ("Tonight" group sync); same cross-user scope issue as Friends.

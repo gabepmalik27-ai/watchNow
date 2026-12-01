@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   applyRating,
   applyRemoveRating,
+  applyToggleNotInterested,
   applyToggleWatched,
   applyToggleWatchlist,
   emptyUserMovie,
+  stillRecommendable,
 } from "@/lib/user-movie-rules";
 import type { UserMovie } from "@/types/movie";
 
@@ -84,6 +86,7 @@ describe("both invariants", () => {
         applyToggleWatched(state, ID),
         applyToggleWatchlist(state, ID),
         applyRemoveRating(state),
+        applyToggleNotInterested(state, ID),
       ];
       for (const result of results) {
         if (!result) continue;
@@ -91,5 +94,31 @@ describe("both invariants", () => {
         expect(ratedInvariant(result)).toBe(true);
       }
     }
+  });
+});
+
+describe("not interested", () => {
+  it("toggles on and back off (Undo) without touching anything else", () => {
+    const on = applyToggleNotInterested(row({ on_watchlist: true }), ID);
+    expect(on).toEqual(row({ on_watchlist: true, not_interested: true }));
+    expect(applyToggleNotInterested(on, ID)).toEqual(row({ on_watchlist: true }));
+  });
+
+  it("creates a row for a movie the user never touched", () => {
+    expect(applyToggleNotInterested(undefined, ID)).toEqual(row({ not_interested: true }));
+  });
+});
+
+describe("stillRecommendable", () => {
+  it("keeps untouched and dismissed movies (dismissed ones show Undo)", () => {
+    expect(stillRecommendable(undefined)).toBe(true);
+    expect(stillRecommendable(row({}))).toBe(true);
+    expect(stillRecommendable(row({ not_interested: true }))).toBe(true);
+  });
+
+  it("drops a movie once it's rated, watched or watchlisted", () => {
+    expect(stillRecommendable(row({ rating: 7, watched: true }))).toBe(false);
+    expect(stillRecommendable(row({ watched: true }))).toBe(false);
+    expect(stillRecommendable(row({ on_watchlist: true }))).toBe(false);
   });
 });

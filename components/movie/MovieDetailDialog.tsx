@@ -47,7 +47,7 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const { status } = useAuth();
-  const { getUserMovie, setRating, removeRating, toggleWatched, toggleWatchlist } = useUserState();
+  const { getUserMovie, setRating, removeRating, toggleWatched, toggleWatchlist, toggleNotInterested } = useUserState();
 
   // Keep rendering the last movie while the closing animation/unmount settles,
   // so content doesn't blank out the moment `movie` becomes null.
@@ -80,6 +80,7 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
   const rating = userMovie?.rating ?? null;
   const watched = userMovie?.watched ?? false;
   const onWatchlist = userMovie?.on_watchlist ?? false;
+  const notInterested = userMovie?.not_interested ?? false;
   const signedIn = status === "signed-in";
 
   /** Closes the dialog (focus returns to the opener), then navigates. */
@@ -250,6 +251,27 @@ export function MovieDetailDialog({ movie, mode, onClose, children }: MovieDetai
                         )}
                       </button>
                     )}
+                    {signedIn && !watched ? (
+                      // Keeps it out of recommendations; pressing again is the Undo.
+                      <button
+                        type="button"
+                        aria-pressed={notInterested}
+                        onClick={() => toggleNotInterested(current.id)}
+                        className={`${SECONDARY_BUTTON} ${
+                          notInterested
+                            ? "border-electric bg-raised text-text"
+                            : "border-border bg-panel text-muted hover:bg-raised hover:text-text"
+                        }`}
+                      >
+                        {notInterested ? (
+                          <>
+                            <span aria-hidden="true">✓</span> Not interested
+                          </>
+                        ) : (
+                          "Not interested"
+                        )}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               )}

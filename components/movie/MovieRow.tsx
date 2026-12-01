@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { MovieCard } from "@/components/movie/MovieCard";
 import { cx } from "@/lib/cx";
@@ -9,6 +10,8 @@ type MovieRowProps = {
   title: string;
   movies: CatalogMovie[];
   onSeeAll?: () => void;
+  /** A "See all" link, for server-rendered rows that can't pass onSeeAll (e.g. Home → /search?genre=Comedy). */
+  seeAllHref?: string;
   /** Override how each movie renders. Defaults to MovieCard. */
   renderItem?: (movie: CatalogMovie) => ReactNode;
 };
@@ -17,7 +20,7 @@ type MovieRowProps = {
 const KEY_SCROLL_STEP = 320;
 const PAGE_SCROLL_FRACTION = 0.8;
 
-export function MovieRow({ title, movies, onSeeAll, renderItem }: MovieRowProps) {
+export function MovieRow({ title, movies, onSeeAll, seeAllHref, renderItem }: MovieRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -65,7 +68,15 @@ export function MovieRow({ title, movies, onSeeAll, renderItem }: MovieRowProps)
           <span aria-hidden="true" className="h-5 w-1 rounded-full bg-electric" />
           {title}
         </h2>
-        {onSeeAll ? (
+        {seeAllHref ? (
+          <Link
+            href={seeAllHref}
+            aria-label={`See all ${title}`}
+            className="inline-flex min-h-11 items-center rounded text-sm font-medium text-soft-blue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric"
+          >
+            See all
+          </Link>
+        ) : onSeeAll ? (
           <button
             type="button"
             onClick={onSeeAll}

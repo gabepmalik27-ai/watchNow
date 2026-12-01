@@ -10,6 +10,7 @@ import {
   type Mood,
   type TimeOption,
 } from "@/lib/recommender/constants";
+import { dayHash } from "@/lib/day";
 import type { RecMovie } from "@/types/movie";
 
 /**
@@ -28,20 +29,6 @@ export type ArtMovie = { id: number; title: string; backdrop_path: string };
 export const ART_STILLS_PER_TILE = 4;
 /** Fitting movies each tile can draw its daily stills from. */
 export const ART_DEPTH_PER_TILE = 12;
-const MS_PER_DAY = 86_400_000;
-
-/** Days since the Unix epoch (UTC), so the art changes at the same moment for everyone. */
-export function artDay(nowMs: number): number {
-  return Math.floor(nowMs / MS_PER_DAY);
-}
-
-/** A well-mixed 32-bit hash of (day, movie id), for a per-day order that looks random but isn't. */
-function dayHash(day: number, id: number): number {
-  let h = Math.imul(day ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(id, 0xc2b2ae35);
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
-  return (h ^ (h >>> 16)) >>> 0;
-}
 
 /** The day's stills from a tile's deep list: ART_STILLS_PER_TILE of them, in that day's order. */
 function stillsForDay(deep: readonly ArtMovie[], day: number): ArtMovie[] {
@@ -99,7 +86,7 @@ const fitsRule = (movie: RecMovie, rule: ArtRule) =>
 
 const wellRated = (movie: RecMovie) => movie.vote_average !== null && movie.vote_average >= ART_MIN_AVERAGE;
 
-/** `day` is artDay(now), passed in so this stays pure. */
+/** `day` is utcDay(now) from lib/day.ts, passed in so this stays pure. */
 export function pickRecommendArt(pool: readonly RecMovie[], day: number): RecommendArt {
   const candidates = pool
     .filter((m): m is WithBackdrop => typeof m.backdrop_path === "string" && m.backdrop_path.length > 0)
