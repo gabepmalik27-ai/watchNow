@@ -3,6 +3,8 @@ import {
   CALIBRATION_LAMBDA_FOR_YOU,
   CALIBRATION_LAMBDA_RECOMMEND,
   COLD_START_MIN_RATINGS,
+  FOR_YOU_PINNED,
+  FOR_YOU_ROTATION_DEPTH,
   FOR_YOU_WEIGHTS,
   MAX_PER_DIRECTOR,
   PERSONAL_FEATURES,
@@ -20,6 +22,7 @@ import {
   type RecommendContext,
 } from "@/lib/recommender/context";
 import { explain } from "@/lib/recommender/explain";
+import { rotateForDay } from "@/lib/recommender/rotate";
 import { makePercentile, meanVoteAverage } from "@/lib/recommender/features";
 import { isEmptyPreferences, resolvePreferences, type StatedTrait } from "@/lib/recommender/preferences";
 import {
@@ -241,8 +244,7 @@ function toRecommendation(
   };
 }
 
-/** For You / Home: taste profile only, rarity target = pUser, ≤ 2 per director. */
-export function rankForYou(input: RankInput): RecommendationSet {
+function scoreForYou(input: RankInput) {
   const prep = prepare(input);
   const scored = scoreCandidates({
     candidates: prep.candidates,
@@ -257,6 +259,13 @@ export function rankForYou(input: RankInput): RecommendationSet {
     coldStart: prep.coldStart,
     rarityTarget: prep.profile.pUser,
   });
+  return { prep, scored };
+}
+
+function selectForYou(
+  input: RankInput,
+  { prep, scored }: ReturnType<typeof scoreForYou>,
+): RecommendationSet {
   const top = selectResults(scored, prep.target, {
     limit: input.limit,
     lambda: CALIBRATION_LAMBDA_FOR_YOU,
@@ -280,6 +289,45 @@ export function rankForYou(input: RankInput): RecommendationSet {
     calibration: top.calibration,
     profile: prep.summary,
     preferences: prep.preferencesInfo,
+  };
+}
+
+/** For You / Home: taste profile only, rarity target = pUser, ≤ 2 per director. */
+export function rankForYou(input: RankInput): RecommendationSet {
+  return selectForYou(input, scoreForYou(input));
+}
+
+export type ForYouPageInput = Omit<RankInput, "limit"> & {
+  /** UTC day number (lib/day.ts): which daily slice page 0 shows. */
+  day: number;
+  /** 0 = the daily first page; 1, 2, … = the endless continuation. */
+  page: number;
+  pageSize: number;
+};
+
+/**
+ * One page of the endless For You list. Page 0 is today's slice of the top
+ * FOR_YOU_ROTATION_DEPTH (rotateForDay: calibrated, the #1 pick pinned).
+ * Later pages are every other candidate in plain score order, so the movies
+ * page 0 skipped today come first, and the list runs until the pool does.
+ * Scored once per call; the same inputs and day always give the same pages.
+ */
+export function rankForYouPage(input: ForYouPageInput): RecommendationSet & { hasMore: boolean } {
+  const { day, page, pageSize } = input;
+  const ranked = scoreForYou({ ...input, limit: pageSize });
+  const deep = selectForYou({ ...input, limit: Math.max(pageSize, FOR_YOU_ROTATION_DEPTH) }, ranked);
+  const first = rotateForDay(deep, day, { pinned: FOR_YOU_PINNED, show: pageSize });
+  const shownFirst = new Set(first.results.map((r) => r.movieId));
+  const rest = ranked.scored.filter((s) => !shownFirst.has(s.movie.id));
+  if (page === 0) return { ...first, hasMore: rest.length > 0 };
+
+  const slice = rest.slice((page - 1) * pageSize, page * pageSize);
+  const { prep } = ranked;
+  return {
+    ...first,
+    results: slice.map((s) => toRecommendation(s, prep.profile, prep.featuresById, null)),
+    diagnostics: { ...first.diagnostics, requested: pageSize, returned: slice.length, rotation: undefined },
+    hasMore: rest.length > page * pageSize,
   };
 }
 
@@ -336,3 +384,6 @@ export type RecommendedMovie = Recommendation & { movie: CatalogMovie };
 export type RecommendationResponse = Omit<RecommendationSet, "results"> & {
   results: RecommendedMovie[];
 };
+
+/** One page of the endless For You list (GET /api/recommend?page=N). */
+export type ForYouResponse = RecommendationResponse & { hasMore: boolean };

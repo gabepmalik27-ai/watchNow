@@ -16,6 +16,7 @@ export default async function ForYouPage({ searchParams }: ForYouPageProps) {
   return (
     <ForYouClient
       recommendations={recommendations.results}
+      hasMore={recommendations.hasMore}
       debug={debug === "1" ? recommendations : null}
     />
   );

@@ -7,18 +7,13 @@ import { pickRecommendArt, type RecommendArt } from "@/lib/recommend-art";
 import { fetchFeatureMovies, fetchPool } from "@/lib/recommendation-pool";
 import {
   rankForContext,
-  rankForYou,
+  rankForYouPage,
+  type ForYouResponse,
   type RecommendContext,
   type RecommendationResponse,
   type RecommendationSet,
 } from "@/lib/recommender";
-import {
-  FOR_YOU_LIMIT,
-  FOR_YOU_PINNED,
-  FOR_YOU_ROTATION_DEPTH,
-  RECOMMEND_RESULT_COUNT,
-} from "@/lib/recommender/constants";
-import { rotateForDay } from "@/lib/recommender/rotate";
+import { FOR_YOU_LIMIT, RECOMMEND_RESULT_COUNT } from "@/lib/recommender/constants";
 import { EMPTY_PREFERENCES } from "@/lib/recommender/preferences";
 import { preferenceOptions, type PreferenceOptions } from "@/lib/preference-options";
 import { createSupabaseServerClient, getCatalogClient } from "@/lib/supabase-server";
@@ -82,7 +77,9 @@ async function loadInputs(): Promise<UserInputs | null> {
 }
 
 /** Swaps each result's movie id for its full catalog row (overview, posters). */
-async function hydrate(set: RecommendationSet): Promise<RecommendationResponse> {
+async function hydrate<S extends RecommendationSet>(
+  set: S,
+): Promise<Omit<S, "results"> & RecommendationResponse> {
   const movies = await getMoviesByIds(set.results.map((r) => r.movieId));
   const byId = new Map(movies.map((m) => [m.id, m]));
   const results = set.results.flatMap((r) => {
@@ -100,16 +97,16 @@ async function hydrate(set: RecommendationSet): Promise<RecommendationResponse> 
   };
 }
 
-export async function getForYouRecommendations(
-  limit: number = FOR_YOU_LIMIT,
-): Promise<RecommendationResponse | null> {
+/**
+ * One page of the signed-in user's endless For You list (null when signed
+ * out). Page 0 is a daily slice of the top picks (the #1 pick stays), so the
+ * list isn't the same every visit; later pages continue in score order.
+ */
+export async function getForYouRecommendations(page: number = 0): Promise<ForYouResponse | null> {
   const inputs = await loadInputs();
   if (!inputs) return null;
-  // Ranked deeper than shown; each UTC day shows a different `limit` of them
-  // (the #1 pick stays), so the list isn't the same every visit.
   const now = new Date();
-  const deep = rankForYou({ ...inputs, now, limit: Math.max(limit, FOR_YOU_ROTATION_DEPTH) });
-  return hydrate(rotateForDay(deep, utcDay(now.getTime()), { pinned: FOR_YOU_PINNED, show: limit }));
+  return hydrate(rankForYouPage({ ...inputs, now, day: utcDay(now.getTime()), page, pageSize: FOR_YOU_LIMIT }));
 }
 
 export async function getContextRecommendations(

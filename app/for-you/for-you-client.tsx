@@ -19,6 +19,7 @@ import { genresByWatchCount, topGenresByRating } from "@/lib/profile-stats";
 import { RATING_MAX, formatAudienceRating, ratingTendency } from "@/lib/rating-scale";
 import type { RecommendationResponse, RecommendedMovie } from "@/lib/recommender";
 import { tasteSummary } from "@/lib/taste-summary";
+import { useEndlessRecommendations } from "@/lib/use-endless";
 import { useMoviesByIds } from "@/lib/use-movies-by-ids";
 import { stillRecommendable } from "@/lib/user-movie-rules";
 import { useUserState } from "@/lib/user-state";
@@ -38,13 +39,15 @@ const TABS: TabItem[] = [
 ];
 
 type ForYouClientProps = {
-  /** Scored on the server by lib/recommendations.ts, best first. */
+  /** Page 0, scored on the server by lib/recommendations.ts, best first. */
   recommendations: RecommendedMovie[];
+  /** More pages follow (/api/recommend?page=1, …) as "More Picks" is scrolled. */
+  hasMore: boolean;
   /** ?debug=1: the full response, for the diagnostics panel. */
   debug: RecommendationResponse | null;
 };
 
-export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
+export function ForYouClient({ recommendations: firstPage, hasMore, debug }: ForYouClientProps) {
   const router = useRouter();
   const { displayName } = useAuth();
   const {
@@ -58,6 +61,7 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
     loaded,
   } = useUserState();
   const [activeTab, setActiveTab] = useState("overview");
+  const { items: recommendations, ...endless } = useEndlessRecommendations({ results: firstPage, hasMore });
 
   // Drop anything touched since the server scored the list, so a rating made
   // here takes the movie out of the row right away.
@@ -164,6 +168,7 @@ export function ForYouClient({ recommendations, debug }: ForYouClientProps) {
                     renderItem={(movie) => (
                       <RecommendationCard movie={movie} reason={reasons.get(movie.id) ?? ""} />
                     )}
+                    endless={endless}
                   />
                 ) : null}
               </>

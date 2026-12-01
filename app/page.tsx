@@ -1,4 +1,4 @@
-import { MovieRow } from "@/components/movie/MovieRow";
+import { EndlessCatalogRow } from "@/components/movie/EndlessCatalogRow";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { getHomeRows } from "@/lib/catalog";
 import { HomeTop } from "./home-top";
@@ -17,7 +17,13 @@ export default async function HomePage() {
 
       <PageContainer className="flex flex-col gap-10">
         {rows.map((row) => (
-          <MovieRow key={row.title} title={row.title} movies={row.movies} seeAllHref={row.seeAllHref} />
+          <EndlessCatalogRow
+            key={row.title}
+            title={row.title}
+            initial={row.movies}
+            genre={row.genre}
+            sort={row.sort}
+          />
         ))}
       </PageContainer>
     </main>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BrowseSort } from "@/lib/browse";
+import type { BrowseSort, RowSort } from "@/lib/browse";
 import { rememberMovies } from "@/lib/use-movies-by-ids";
 import type { CatalogMovie } from "@/types/movie";
 
@@ -17,7 +17,8 @@ const IDLE: BrowseState = { status: "idle", movies: [], hasMore: false, loadingM
 
 type BrowsePageResponse = { movies: CatalogMovie[]; hasMore: boolean };
 
-async function fetchPage(genre: string | null, sort: BrowseSort, page: number, signal: AbortSignal) {
+/** One page of /api/browse; the movies are also cached for useMoviesByIds. */
+export async function fetchBrowsePage(genre: string | null, sort: RowSort, page: number, signal: AbortSignal) {
   const params = new URLSearchParams({ sort, page: String(page) });
   if (genre) params.set("genre", genre);
   const res = await fetch(`/api/browse?${params}`, { signal });
@@ -47,7 +48,7 @@ export function useBrowse(genre: string | null, sort: BrowseSort, enabled: boole
     controllerRef.current = controller;
     pageRef.current = 0;
     setState({ ...IDLE, status: "loading" });
-    fetchPage(genre, sort, 0, controller.signal)
+    fetchBrowsePage(genre, sort, 0, controller.signal)
       .then((data) => setState({ ...IDLE, status: "done", movies: data.movies, hasMore: data.hasMore }))
       .catch(() => {
         if (!controller.signal.aborted) setState({ ...IDLE, status: "error" });
@@ -60,7 +61,7 @@ export function useBrowse(genre: string | null, sort: BrowseSort, enabled: boole
     if (!controller || controller.signal.aborted) return;
     const next = pageRef.current + 1;
     setState((s) => ({ ...s, loadingMore: true, moreError: false }));
-    fetchPage(genre, sort, next, controller.signal)
+    fetchBrowsePage(genre, sort, next, controller.signal)
       .then((data) => {
         pageRef.current = next;
         setState((s) => ({ ...s, movies: [...s.movies, ...data.movies], hasMore: data.hasMore, loadingMore: false }));

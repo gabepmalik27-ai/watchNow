@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getCatalogClient } from "@/lib/supabase-server";
-import { BROWSE_PAGE_SIZE, BROWSE_TOP_RATED_MIN_VOTES, type BrowseSort } from "@/lib/browse";
+import { BROWSE_PAGE_SIZE, BROWSE_TOP_RATED_MIN_VOTES, type RowSort } from "@/lib/browse";
 import type { CatalogMovie, SearchResult } from "@/types/movie";
 
 /**
@@ -12,17 +12,18 @@ import type { CatalogMovie, SearchResult } from "@/types/movie";
 const CATALOG_COLUMNS =
   "id, title, overview, release_year, runtime_min, vote_average, vote_count, poster_path, backdrop_path, genres, director, top_cast";
 
+/** Movies each Home row renders on the server; scrolling loads the rest. */
 const ROW_SIZE = 20;
 export const MAX_IDS_PER_CALL = 100;
 const SEARCH_LIMIT = 40;
-const TOP_RATED_MIN_VOTES = 2000;
 export const HOME_GENRES = ["Action", "Comedy", "Drama", "Science Fiction", "Horror"] as const;
 
 export type HomeRow = {
   title: string;
   movies: CatalogMovie[];
-  /** Where "See all" goes: Search's browse mode for the same list, uncapped. */
-  seeAllHref: string;
+  /** The browse list the row is the start of; it continues from /api/browse as it's scrolled. */
+  genre: string | null;
+  sort: RowSort;
 };
 
 function movies() {
@@ -36,38 +37,25 @@ function unwrap<T>(result: { data: T | null; error: { message: string } | null }
 
 const DESC = { ascending: false, nullsFirst: false } as const;
 
-export async function getHomeRows(): Promise<HomeRow[]> {
-  const today = new Date().toISOString().slice(0, 10);
-  const [trending, newReleases, topRated, ...genreRows] = await Promise.all([
-    movies().order("popularity", DESC).limit(ROW_SIZE),
-    movies().lte("release_date", today).order("release_date", DESC).limit(ROW_SIZE),
-    movies()
-      .gte("vote_count", TOP_RATED_MIN_VOTES)
-      .order("vote_average", DESC)
-      .order("vote_count", DESC)
-      .limit(ROW_SIZE),
-    ...HOME_GENRES.map((genre) =>
-      movies().contains("genres", [genre]).order("popularity", DESC).limit(ROW_SIZE),
-    ),
-  ]);
+const HOME_ROWS: readonly { title: string; genre: string | null; sort: RowSort }[] = [
+  { title: "Trending Now", genre: null, sort: "popular" },
+  { title: "New Releases", genre: null, sort: "new" },
+  { title: "Top Rated", genre: null, sort: "top" },
+  ...HOME_GENRES.map((genre) => ({ title: genre, genre, sort: "popular" as const })),
+];
 
-  return [
-    { title: "Trending Now", movies: unwrap(trending), seeAllHref: "/search?sort=popular" },
-    { title: "New Releases", movies: unwrap(newReleases), seeAllHref: "/search?sort=new" },
-    { title: "Top Rated", movies: unwrap(topRated), seeAllHref: "/search?sort=top" },
-    ...HOME_GENRES.map((genre, index) => ({
-      title: genre,
-      movies: unwrap(genreRows[index]),
-      seeAllHref: `/search?${new URLSearchParams({ genre })}`,
-    })),
-  ];
+/** Home's rows: the start of each browse list, so scrolling continues the same order. */
+export async function getHomeRows(): Promise<HomeRow[]> {
+  const pages = await Promise.all(HOME_ROWS.map(({ genre, sort }) => browseMovies({ genre, sort, page: 0 })));
+  return HOME_ROWS.map((row, index) => ({ ...row, movies: pages[index].movies.slice(0, ROW_SIZE) }));
 }
 
 export type BrowsePage = { movies: CatalogMovie[]; hasMore: boolean };
 
 /**
- * One page of browse mode: every movie (or one genre's), sorted. Each sort
- * ends with id, so pages never overlap or skip a movie.
+ * One page of browse mode, or of an endless row: every movie (or one
+ * genre's), sorted. Each sort ends with id, so pages never overlap or skip
+ * a movie.
  */
 export async function browseMovies({
   genre,
@@ -75,7 +63,7 @@ export async function browseMovies({
   page,
 }: {
   genre: string | null;
-  sort: BrowseSort;
+  sort: RowSort;
   page: number;
 }): Promise<BrowsePage> {
   let query = movies();
@@ -87,6 +75,8 @@ export async function browseMovies({
   if (sort === "new") {
     query = query.lte("release_date", new Date().toISOString().slice(0, 10)).order("release_date", DESC);
   }
+  // Same order as getCandidatePool, so Rate's row continues past its pool.
+  if (sort === "familiar") query = query.order("vote_count", DESC);
   const from = page * BROWSE_PAGE_SIZE;
   // One extra row says whether there's another page.
   const rows = unwrap(await query.order("id", { ascending: true }).range(from, from + BROWSE_PAGE_SIZE));

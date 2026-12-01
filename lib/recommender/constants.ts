@@ -259,8 +259,13 @@ export const CALIBRATION_CANDIDATES = 100;
 export const POOL_SIZE = 2000;
 /** PostgREST returns at most 1000 rows per request. */
 export const POOL_PAGE_SIZE = 1000;
-/** For You and Home's personalized row: how many are shown. */
+/** For You and Home's personalized row: how many are shown first, and per page after that. */
 export const FOR_YOU_LIMIT = 20;
+/**
+ * Pages past this aren't served (endless scrolling stops after 1,000). The
+ * pool (POOL_SIZE) usually runs out first.
+ */
+export const FOR_YOU_MAX_PAGE = 50;
 /**
  * For You is ranked this deep, and each day shows FOR_YOU_LIMIT of them
  * (rotate.ts), so the list isn't the same every visit.

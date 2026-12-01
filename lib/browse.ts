@@ -19,10 +19,22 @@ export const BROWSE_PAGE_SIZE = 40;
 export const BROWSE_MAX_PAGE = 100;
 /**
  * "Top rated" needs this many votes, so a 9/10 from a few hundred fans doesn't
- * lead. Lower than Home's Top Rated row (2,000) so smaller genres still fill
+ * lead. Home's Top Rated row is the start of this list. Low enough that smaller genres still fill
  * up (Animation 466 movies, Documentary 31); at 300, niche titles led.
  */
 export const BROWSE_TOP_RATED_MIN_VOTES = 1000;
+
+/**
+ * Orders the endless rows can page through: the browse sorts plus
+ * "familiar" (most votes first: the movies people are likeliest to have
+ * seen, for Rate). "familiar" isn't offered in Search.
+ */
+export const ROW_SORTS = [...BROWSE_SORTS, "familiar"] as const;
+export type RowSort = (typeof ROW_SORTS)[number];
+
+export function parseRowSort(value: string | null | undefined): RowSort | null {
+  return ROW_SORTS.find((sort) => sort === value) ?? null;
+}
 
 export function parseBrowseSort(value: string | null | undefined): BrowseSort | null {
   return BROWSE_SORTS.find((sort) => sort === value) ?? null;

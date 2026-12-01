@@ -1,37 +1,53 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { MovieCard } from "@/components/movie/MovieCard";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/lib/cx";
+import type { EndlessControls } from "@/lib/use-endless";
 import type { CatalogMovie } from "@/types/movie";
 
 type MovieRowProps = {
   title: string;
   movies: CatalogMovie[];
-  onSeeAll?: () => void;
-  /** A "See all" link, for server-rendered rows that can't pass onSeeAll (e.g. Home → /search?genre=Comedy). */
-  seeAllHref?: string;
   /** Override how each movie renders. Defaults to MovieCard. */
   renderItem?: (movie: CatalogMovie) => ReactNode;
+  /** Endless row (lib/use-endless.ts): loads the next page as the end comes into view. */
+  endless?: EndlessControls;
 };
 
 /** Arrow keys move one card-ish step; the arrow buttons move most of a screen. */
 const KEY_SCROLL_STEP = 320;
 const PAGE_SCROLL_FRACTION = 0.8;
+/** An endless row asks for more while this many screens' width is still unscrolled. */
+const LOAD_AHEAD_SCREENS = 1.5;
+const LOADING_CARDS = 3;
+const CARD_CLASS = "w-36 shrink-0 snap-start sm:w-40 desktop:w-44";
 
-export function MovieRow({ title, movies, onSeeAll, seeAllHref, renderItem }: MovieRowProps) {
+export function MovieRow({ title, movies, renderItem, endless }: MovieRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const endlessRef = useRef(endless);
+  useEffect(() => {
+    endlessRef.current = endless;
+  });
 
   const updateScrollState = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
     setCanScrollLeft(el.scrollLeft > 4);
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    const more = endlessRef.current;
+    const unscrolled = el.scrollWidth - el.scrollLeft - el.clientWidth;
+    if (more?.hasMore && !more.loading && !more.error && unscrolled < el.clientWidth * LOAD_AHEAD_SCREENS) {
+      more.loadMore();
+    }
   }, []);
 
+  // Re-check after each page lands too: a page that added nothing visible
+  // (all filtered out) must not leave the row stuck at its end.
+  const loading = endless?.loading ?? false;
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
@@ -39,7 +55,7 @@ export function MovieRow({ title, movies, onSeeAll, seeAllHref, renderItem }: Mo
     const observer = new ResizeObserver(updateScrollState);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [updateScrollState, movies.length]);
+  }, [updateScrollState, movies.length, loading]);
 
   function scrollByAmount(left: number) {
     scrollerRef.current?.scrollBy({ left, behavior: "smooth" });
@@ -68,23 +84,6 @@ export function MovieRow({ title, movies, onSeeAll, seeAllHref, renderItem }: Mo
           <span aria-hidden="true" className="h-5 w-1 rounded-full bg-electric" />
           {title}
         </h2>
-        {seeAllHref ? (
-          <Link
-            href={seeAllHref}
-            aria-label={`See all ${title}`}
-            className="inline-flex min-h-11 items-center rounded text-sm font-medium text-soft-blue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric"
-          >
-            See all
-          </Link>
-        ) : onSeeAll ? (
-          <button
-            type="button"
-            onClick={onSeeAll}
-            className="rounded text-sm font-medium text-soft-blue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric"
-          >
-            See All
-          </button>
-        ) : null}
       </div>
       <div className="relative">
         <div
@@ -97,11 +96,41 @@ export function MovieRow({ title, movies, onSeeAll, seeAllHref, renderItem }: Mo
           className="scroll-smooth flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 pt-2 [scrollbar-width:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight [&::-webkit-scrollbar]:hidden"
         >
           {movies.map((movie) => (
-            <div key={movie.id} className="w-36 shrink-0 snap-start sm:w-40 desktop:w-44">
+            <div key={movie.id} className={CARD_CLASS}>
               {renderItem ? renderItem(movie) : <MovieCard movie={movie} />}
             </div>
           ))}
+          {endless?.loading
+            ? Array.from({ length: LOADING_CARDS }, (_, i) => (
+                <div key={`loading-${i}`} className={cx(CARD_CLASS, "flex flex-col gap-2")} aria-hidden="true">
+                  <Skeleton className="aspect-[2/3] w-full rounded-xl" />
+                  <Skeleton className="h-4 w-3/4" />
+                </div>
+              ))
+            : null}
+          {endless?.error ? (
+            <div
+              className={cx(
+                CARD_CLASS,
+                "flex aspect-[2/3] flex-col items-center justify-center gap-2 rounded-xl border border-border bg-panel p-4 text-center",
+              )}
+            >
+              <p className="text-sm text-muted">Couldn&rsquo;t load more.</p>
+              <button
+                type="button"
+                onClick={endless.loadMore}
+                className="inline-flex min-h-11 items-center rounded-full border border-border bg-raised px-4 text-xs font-semibold text-text hover:border-soft-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric"
+              >
+                Try again
+              </button>
+            </div>
+          ) : null}
         </div>
+        {endless ? (
+          <p role="status" className="sr-only">
+            {endless.loading ? `Loading more ${title}…` : ""}
+          </p>
+        ) : null}
 
         {/* pt-2 above leaves room for the hover lift; overflow-x clips vertically too. */}
         {/* Desktop only: touch and trackpad users swipe, keyboard users use the arrow keys. */}
