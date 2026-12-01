@@ -67,20 +67,82 @@ const EXPERIENCE_META: Record<Experience, ChoiceMeta> = {
 const TILE_BASE =
   "group relative isolate flex flex-col overflow-hidden rounded-2xl border text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight motion-safe:hover:-translate-y-0.5";
 
+/** How long a tile shows each still: TILE_STILL_BASE_MS plus up to TILE_STILL_SPREAD_MS, varied per tile. */
+const TILE_STILL_BASE_MS = 6000;
+const TILE_STILL_SPREAD_MS = 3000;
+/** Cross-fade length; keep in sync with duration-1000 below. */
+const TILE_STILL_FADE_MS = 1000;
+/** Tiles on the page (4 steps × 3 options), for spreading their timings. */
+const TILE_COUNT = 12;
+
+/**
+ * Each tile's own rhythm, from its place on the page, so neighbours never
+ * change together: a period between BASE and BASE + SPREAD, and a first
+ * change 2–8 s after load. 5 and 7 share no factor with 12, so every tile
+ * gets a different step.
+ */
+function tileTiming(position: number): { period: number; firstDelay: number } {
+  const step = (n: number) => ((position * n) % TILE_COUNT) / TILE_COUNT;
+  return {
+    period: TILE_STILL_BASE_MS + Math.round(step(5) * TILE_STILL_SPREAD_MS),
+    firstDelay: 2000 + Math.round(step(7) * TILE_STILL_BASE_MS),
+  };
+}
+
 type ChoiceTileProps = {
   meta: ChoiceMeta;
-  /** A catalog movie that fits the option; without one the tile is icon-only. */
-  art: ArtMovie | undefined;
+  /** Catalog movies that fit the option, best first; without any the tile is icon-only. */
+  stills: readonly ArtMovie[];
+  /** The tile's place on the page (0–11), which sets its rotation rhythm. */
+  position: number;
+  /** Page-level stop: the Pause control or reduced motion. */
+  rotationPaused: boolean;
   selected: boolean;
   onClick: () => void;
 };
 
-function ChoiceTile({ meta, art, selected, onClick }: ChoiceTileProps) {
+function ChoiceTile({ meta, stills, position, rotationPaused, selected, onClick }: ChoiceTileProps) {
+  const count = stills.length;
+  /** The still on top, and the one it is fading in over (cleared once the fade ends). */
+  const [shown, setShown] = useState<{ index: number; prev: number | null }>({ index: 0, prev: null });
+  const [hovering, setHovering] = useState(false);
+  const [focused, setFocused] = useState(false);
+  // A chosen option keeps its still, and one being looked at holds still too.
+  const rotating = count > 1 && !rotationPaused && !hovering && !focused && !selected;
+  const { period, firstDelay } = tileTiming(position);
+
+  useEffect(() => {
+    if (!rotating) return;
+    let timer = window.setTimeout(function tick() {
+      if (document.visibilityState === "visible") {
+        setShown((s) => ({ index: (s.index + 1) % count, prev: s.index }));
+      }
+      timer = window.setTimeout(tick, period);
+    }, firstDelay);
+    return () => window.clearTimeout(timer);
+  }, [rotating, count, period, firstDelay]);
+
+  useEffect(() => {
+    if (shown.prev === null) return;
+    const timer = window.setTimeout(() => setShown((s) => ({ ...s, prev: null })), TILE_STILL_FADE_MS + 100);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+
+  const art = count > 0 ? stills[shown.index % count] : undefined;
+  // Mount only what's needed: the still on top, the one under it while it fades
+  // in, and the next one (so it's loaded before its turn).
+  const next = count > 1 ? (shown.index + 1) % count : null;
+  const mounted = [...new Set([shown.prev, shown.index, next].filter((i): i is number => i !== null))];
+
   return (
     <button
       type="button"
       aria-pressed={selected}
       onClick={onClick}
+      onMouseEnter={() => setHovering(true)}
+      onMouseLeave={() => setHovering(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       className={cx(
         TILE_BASE,
         art
@@ -95,18 +157,37 @@ function ChoiceTile({ meta, art, selected, onClick }: ChoiceTileProps) {
     >
       {art ? (
         <>
-          <Image
-            loader={tmdbImageLoader}
-            src={art.backdrop_path}
-            // Decorative: the tile's text names the option.
-            alt=""
-            fill
-            sizes="(min-width: 1200px) 360px, (min-width: 768px) 33vw, 34vw"
-            className={cx(
-              "-z-20 object-cover transition duration-500 motion-safe:group-hover:scale-105",
-              selected ? "saturate-100" : "saturate-[.65] group-hover:saturate-100",
-            )}
-          />
+          <span aria-hidden="true" className="absolute inset-0 -z-20">
+            {mounted.map((i) => {
+              const still = stills[i];
+              const role = i === shown.index ? "current" : i === shown.prev ? "prev" : "next";
+              return (
+                <span
+                  key={still.id}
+                  className={cx(
+                    "absolute inset-0",
+                    // The new still fades in on top; the old one stays opaque underneath until it's covered.
+                    role === "current" && "z-10 opacity-100 transition-opacity duration-1000 ease-in-out",
+                    role === "prev" && "opacity-100",
+                    role === "next" && "opacity-0",
+                  )}
+                >
+                  <Image
+                    loader={tmdbImageLoader}
+                    src={still.backdrop_path}
+                    // Decorative: the tile's text names the option.
+                    alt=""
+                    fill
+                    sizes="(min-width: 1200px) 360px, (min-width: 768px) 33vw, 34vw"
+                    className={cx(
+                      "object-cover transition duration-500 motion-safe:group-hover:scale-105",
+                      selected ? "saturate-100" : "saturate-[.65] group-hover:saturate-100",
+                    )}
+                  />
+                </span>
+              );
+            })}
+          </span>
           {/* Darkest at the bottom, where the text sits, for AA contrast at any backdrop. */}
           <span
             aria-hidden="true"
@@ -150,13 +231,14 @@ type StepProps<T extends string> = {
   question: string;
   options: readonly T[];
   meta: Record<T, ChoiceMeta>;
-  art: Partial<Record<T, ArtMovie>> | undefined;
+  art: Partial<Record<T, ArtMovie[]>> | undefined;
+  rotationPaused: boolean;
   value: T | null;
   onChange: (value: T | null) => void;
 };
 
 /** One numbered question with three big tiles; tapping the chosen tile again clears it. */
-function Step<T extends string>({ step, question, options, meta, art, value, onChange }: StepProps<T>) {
+function Step<T extends string>({ step, question, options, meta, art, rotationPaused, value, onChange }: StepProps<T>) {
   const id = `step-${step}`;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
@@ -166,11 +248,13 @@ function Step<T extends string>({ step, question, options, meta, art, value, onC
         <span className="text-xs font-normal text-muted">(optional)</span>
       </h2>
       <div className="grid grid-cols-3 gap-2 tablet:gap-4">
-        {options.map((option) => (
+        {options.map((option, i) => (
           <ChoiceTile
             key={option}
             meta={meta[option]}
-            art={art?.[option]}
+            stills={art?.[option] ?? []}
+            position={(step - 1) * options.length + i}
+            rotationPaused={rotationPaused}
             selected={value === option}
             onClick={() => onChange(value === option ? null : option)}
           />
@@ -305,6 +389,18 @@ export function RecommendClient({ debug, art }: RecommendClientProps) {
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   /** Bumped whenever a new set of picks appears, to scroll and move focus to it. */
   const [revealKey, setRevealKey] = useState(0);
+  // Tile stills rotate unless the visitor paused them or prefers reduced motion.
+  const [stillsPaused, setStillsPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    setReducedMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }, []);
+  const rotationPaused = stillsPaused || reducedMotion;
+  const anyRotation =
+    art !== null &&
+    [art.mood, art.experience, art.time, art.rating].some((group) =>
+      Object.values(group).some((stills) => (stills?.length ?? 0) > 1),
+    );
 
   useEffect(() => {
     if (revealKey === 0) return;
@@ -409,17 +505,27 @@ export function RecommendClient({ debug, art }: RecommendClientProps) {
           <p className="text-muted tablet:text-lg">
             Answer as many as you like. We&rsquo;ll match tonight&rsquo;s mood to your taste.
           </p>
+          {anyRotation && !reducedMotion ? (
+            // WCAG 2.2.2: the changing backdrops can be stopped. Words, never a ▶ icon.
+            <button
+              type="button"
+              onClick={() => setStillsPaused((p) => !p)}
+              className="inline-flex min-h-11 w-fit items-center rounded-full border border-border bg-panel px-4 text-xs font-semibold text-muted transition-colors hover:border-soft-blue hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-midnight"
+            >
+              {stillsPaused ? "Resume backdrops" : "Pause backdrops"}
+            </button>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-8">
-          <Step step={1} question="How are you feeling?" options={MOODS} meta={MOOD_META} art={art?.mood} value={mood} onChange={setMood} />
-          <Step step={2} question="How much time do you have?" options={TIMES} meta={TIME_META} art={art?.time} value={time} onChange={setTime} />
+          <Step step={1} question="How are you feeling?" options={MOODS} meta={MOOD_META} art={art?.mood} rotationPaused={rotationPaused} value={mood} onChange={setMood} />
+          <Step step={2} question="How much time do you have?" options={TIMES} meta={TIME_META} art={art?.time} rotationPaused={rotationPaused} value={time} onChange={setTime} />
           <Step
             step={3}
             question="What kind of watch?"
             options={EXPERIENCES}
             meta={EXPERIENCE_META}
-            art={art?.experience}
+            art={art?.experience} rotationPaused={rotationPaused}
             value={experience}
             onChange={setExperience}
           />
@@ -429,7 +535,7 @@ export function RecommendClient({ debug, art }: RecommendClientProps) {
             question="How well-reviewed?"
             options={MIN_RATINGS}
             meta={MIN_RATING_META}
-            art={art?.rating}
+            art={art?.rating} rotationPaused={rotationPaused}
             value={minRating}
             onChange={setMinRating}
           />

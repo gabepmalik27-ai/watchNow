@@ -2,7 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { getMoviesByIds } from "@/lib/catalog";
-import { pickRecommendArt, type RecommendArt } from "@/lib/recommend-art";
+import { artDay, pickRecommendArt, type RecommendArt } from "@/lib/recommend-art";
 import { fetchFeatureMovies, fetchPool } from "@/lib/recommendation-pool";
 import {
   rankForContext,
@@ -153,12 +153,13 @@ export async function saveUserPreferences(preferences: UserPreferences): Promise
 }
 
 /**
- * Backdrops for Recommend's choice tiles, picked from the cached pool. Null if
- * the catalog can't be reached: the tiles then fall back to icons alone.
+ * Backdrops for Recommend's choice tiles, picked from the cached pool; a new
+ * selection each day (UTC). Null if the catalog can't be reached: the tiles
+ * then fall back to icons alone.
  */
 export async function getRecommendArt(): Promise<RecommendArt | null> {
   try {
-    return pickRecommendArt(await getPool());
+    return pickRecommendArt(await getPool(), artDay(Date.now()));
   } catch (error) {
     console.error("[recommend] tile art unavailable", error);
     return null;

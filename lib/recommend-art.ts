@@ -13,19 +13,48 @@ import {
 import type { RecMovie } from "@/types/movie";
 
 /**
- * The backdrop behind each Recommend choice tile: a real catalog movie that
- * fits the option (a well-liked live-action comedy for Funny, a movie under 90
- * minutes for "<90", an 8+ movie for "8+"). The most-voted movie that fits
- * wins. Pure and deterministic: the same pool always gives the same art, and
- * no movie, director or lead actor appears on two tiles.
+ * The backdrops behind each Recommend choice tile: real catalog movies that
+ * fit the option (well-liked live-action comedies for Funny, movies under 90
+ * minutes for "<90", 8+ movies for "8+"). The tile cross-fades between them.
+ *
+ * Each tile has a deep list of fits (the ART_DEPTH_PER_TILE most-voted), and
+ * the day picks which ART_STILLS_PER_TILE of them show, so the art changes
+ * daily. Pure and deterministic: the same pool and day always give the same
+ * art, and no movie, director or lead actor appears twice anywhere on the page.
  */
 export type ArtMovie = { id: number; title: string; backdrop_path: string };
 
+/** Stills a tile shows on a given day, at most; a tile with fewer fitting movies gets fewer. */
+export const ART_STILLS_PER_TILE = 4;
+/** Fitting movies each tile can draw its daily stills from. */
+export const ART_DEPTH_PER_TILE = 12;
+const MS_PER_DAY = 86_400_000;
+
+/** Days since the Unix epoch (UTC), so the art changes at the same moment for everyone. */
+export function artDay(nowMs: number): number {
+  return Math.floor(nowMs / MS_PER_DAY);
+}
+
+/** A well-mixed 32-bit hash of (day, movie id), for a per-day order that looks random but isn't. */
+function dayHash(day: number, id: number): number {
+  let h = Math.imul(day ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(id, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** The day's stills from a tile's deep list: ART_STILLS_PER_TILE of them, in that day's order. */
+function stillsForDay(deep: readonly ArtMovie[], day: number): ArtMovie[] {
+  return [...deep]
+    .sort((a, b) => dayHash(day, a.id) - dayHash(day, b.id) || a.id - b.id)
+    .slice(0, ART_STILLS_PER_TILE);
+}
+
 export type RecommendArt = {
-  mood: Partial<Record<Mood, ArtMovie>>;
-  experience: Partial<Record<Experience, ArtMovie>>;
-  time: Partial<Record<TimeOption, ArtMovie>>;
-  rating: Partial<Record<MinRating, ArtMovie>>;
+  mood: Partial<Record<Mood, ArtMovie[]>>;
+  experience: Partial<Record<Experience, ArtMovie[]>>;
+  time: Partial<Record<TimeOption, ArtMovie[]>>;
+  rating: Partial<Record<MinRating, ArtMovie[]>>;
 };
 
 /** Upper bound of each rating tier, so "6+" shows a 6.x movie rather than another 8. */
@@ -70,7 +99,8 @@ const fitsRule = (movie: RecMovie, rule: ArtRule) =>
 
 const wellRated = (movie: RecMovie) => movie.vote_average !== null && movie.vote_average >= ART_MIN_AVERAGE;
 
-export function pickRecommendArt(pool: readonly RecMovie[]): RecommendArt {
+/** `day` is artDay(now), passed in so this stays pure. */
+export function pickRecommendArt(pool: readonly RecMovie[], day: number): RecommendArt {
   const candidates = pool
     .filter((m): m is WithBackdrop => typeof m.backdrop_path === "string" && m.backdrop_path.length > 0)
     .sort(byVotes);
@@ -93,27 +123,47 @@ export function pickRecommendArt(pool: readonly RecMovie[]): RecommendArt {
     return { id: movie.id, title: movie.title, backdrop_path: movie.backdrop_path };
   };
 
-  const art: RecommendArt = { mood: {}, experience: {}, time: {}, rating: {} };
-  for (const mood of MOODS) art.mood[mood] = take((m) => wellRated(m) && fitsRule(m, MOOD_ART[mood]));
-  for (const experience of EXPERIENCES) {
-    art.experience[experience] = take((m) => wellRated(m) && fitsRule(m, EXPERIENCE_ART[experience]));
-  }
-  for (const time of TIMES) {
+  type Accept = (m: WithBackdrop) => boolean;
+  const timeFits = (time: TimeOption): Accept => {
     const { min, max } = TIME_RANGES[time];
-    art.time[time] = take(
-      (m) =>
-        wellRated(m) &&
-        !m.genres.includes("Animation") &&
-        m.runtime_min !== null &&
-        (min === null || m.runtime_min >= min) &&
-        (max === null || m.runtime_min <= max),
-    );
-  }
-  for (const tier of MIN_RATINGS) {
+    return (m) =>
+      wellRated(m) &&
+      !m.genres.includes("Animation") &&
+      m.runtime_min !== null &&
+      (min === null || m.runtime_min >= min) &&
+      (max === null || m.runtime_min <= max);
+  };
+  const ratingFits = (tier: MinRating): Accept => {
     const min = MIN_RATING_THRESHOLDS[tier].min;
-    art.rating[tier] = take(
-      (m) => m.vote_average !== null && m.vote_average >= min && m.vote_average < RATING_TIER_MAX[tier],
-    );
+    return (m) => m.vote_average !== null && m.vote_average >= min && m.vote_average < RATING_TIER_MAX[tier];
+  };
+
+  // Every tile on the page, in page order, with where its stills go.
+  const art: RecommendArt = { mood: {}, experience: {}, time: {}, rating: {} };
+  const slots: { stills: ArtMovie[]; accept: Accept }[] = [];
+  for (const mood of MOODS) {
+    slots.push({ stills: (art.mood[mood] = []), accept: (m) => wellRated(m) && fitsRule(m, MOOD_ART[mood]) });
   }
+  for (const experience of EXPERIENCES) {
+    slots.push({
+      stills: (art.experience[experience] = []),
+      accept: (m) => wellRated(m) && fitsRule(m, EXPERIENCE_ART[experience]),
+    });
+  }
+  for (const time of TIMES) slots.push({ stills: (art.time[time] = []), accept: timeFits(time) });
+  for (const tier of MIN_RATINGS) slots.push({ stills: (art.rating[tier] = []), accept: ratingFits(tier) });
+
+  // In rounds: every tile gets its best still before any tile gets a second,
+  // so one greedy tile can't use up another's best fit.
+  for (let round = 0; round < ART_DEPTH_PER_TILE; round++) {
+    for (const slot of slots) {
+      // A tile that found nothing last round won't find anything now.
+      if (slot.stills.length < round) continue;
+      const still = take(slot.accept);
+      if (still) slot.stills.push(still);
+    }
+  }
+  // Swap each deep list for the day's selection from it (in place: art holds the same arrays).
+  for (const slot of slots) slot.stills.splice(0, slot.stills.length, ...stillsForDay(slot.stills, day));
   return art;
 }
