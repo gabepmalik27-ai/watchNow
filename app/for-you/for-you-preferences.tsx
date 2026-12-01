@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
 import type { PreferenceOptions } from "@/lib/preference-options";
 import { MOVIE_TYPES, STATED_MAX_PER_LIST } from "@/lib/recommender/constants";
-import { EMPTY_PREFERENCES } from "@/lib/recommender/preferences";
+import { EMPTY_PREFERENCES, isEmptyPreferences } from "@/lib/recommender/preferences";
 import type { UserPreferences } from "@/types/movie";
 
 /** GET /api/preferences (lib/recommendations.ts → getEditablePreferences). */
@@ -179,6 +179,49 @@ function PersonPicker({
   );
 }
 
+const HOW_IT_WORKS: { title: string; body: string }[] = [
+  {
+    title: "A head start",
+    body: "Each thing you pick counts like a couple of movies you liked, so your picks feel like you before you've rated much.",
+  },
+  {
+    title: "Your ratings take over",
+    body: "The more you rate in an area, the less these matter there. What you actually watch and rate always wins.",
+  },
+  {
+    title: "Skips are soft",
+    body: "\u201cI'd rather skip\u201d pushes a genre down, not out, so a standout in it can still reach you.",
+  },
+];
+
+/** What preferences are for and how they mix with ratings; a welcome line the first time. */
+function PreferencesExplainer({ firstTime }: { firstTime: boolean }) {
+  return (
+    <Panel className="flex flex-col gap-4">
+      <section aria-labelledby="preferences-how-heading" className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <h2 id="preferences-how-heading" className="text-lg font-bold text-text">
+            {firstTime ? "Tell us what you like" : "How preferences work"}
+          </h2>
+          <p className="max-w-2xl text-sm text-muted">
+            {firstTime
+              ? "Nothing here yet. Choose a few genres, kinds of movies or people below and save. It takes about a minute, and you can change it any time."
+              : "These guide your recommendations on For You, Home and Recommend. Change them any time."}
+          </p>
+        </div>
+        <ul className="grid gap-4 tablet:grid-cols-3">
+          {HOW_IT_WORKS.map((point) => (
+            <li key={point.title} className="flex flex-col gap-1 rounded-xl border border-border bg-midnight p-4">
+              <span className="text-sm font-semibold text-text">{point.title}</span>
+              <span className="text-sm text-muted">{point.body}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Panel>
+  );
+}
+
 /**
  * For You → Preferences: what the user *says* they like, saved to
  * public.user_preferences. The recommender (lib/recommender/preferences.ts)
@@ -287,11 +330,7 @@ export function ForYouPreferences() {
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="max-w-2xl text-sm text-muted">
-        Tell us what you&rsquo;re into. This is a gentle nudge, not a rule: while you&rsquo;ve rated only a few
-        movies in an area, it helps pick what to show you, and as you rate more, your ratings take over. Saying you
-        like a genre you&rsquo;ve rated low keeps it in the mix, so you can still find the one you love.
-      </p>
+      <PreferencesExplainer firstTime={isEmptyPreferences(saved)} />
 
       <Section title="Genres" description="Pick what you like and what you'd rather skip. A genre can only be on one side.">
         <ChipGroup

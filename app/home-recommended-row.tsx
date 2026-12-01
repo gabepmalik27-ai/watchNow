@@ -5,6 +5,7 @@ import { MovieRow } from "@/components/movie/MovieRow";
 import { MovieRowSkeleton } from "@/components/movie/MovieRowSkeleton";
 import { RecommendationCard } from "@/components/movie/RecommendationCard";
 import { PersonalizePrompt } from "@/components/ui/PersonalizePrompt";
+import { PreferencesPrompt } from "@/components/ui/PreferencesPrompt";
 import { useAuth } from "@/lib/auth";
 import { stillRecommendable } from "@/lib/user-movie-rules";
 import { useUserState } from "@/lib/user-state";
@@ -74,6 +75,7 @@ function ReadyRow({ data }: { data: ForYouResponse }) {
   return (
     <div className="flex flex-col gap-4">
       <PersonalizePrompt ratedCount={data.ratedCount} />
+      <PreferencesPrompt hasPreferences={data.preferences !== null} />
       <MovieRow
         title="Recommended for you"
         movies={results.map((r) => r.movie)}

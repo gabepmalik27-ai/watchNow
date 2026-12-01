@@ -84,6 +84,8 @@ export type Profile = {
   display_name: string;
   /** Settings → "Movies you've already seen: Hide them" (migration 0008). */
   hide_seen: boolean;
+  /** "Not now" on the preferences prompt (migration 0009). */
+  preferences_prompt_dismissed: boolean;
   created_at: string; // ISO timestamp
 };
 
