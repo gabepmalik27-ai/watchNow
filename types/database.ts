@@ -25,8 +25,12 @@ export type Database = {
       };
       profiles: {
         Row: Profile;
-        Insert: Omit<Profile, "created_at" | "hide_seen"> & { created_at?: string; hide_seen?: boolean };
-        Update: Partial<Pick<Profile, "display_name" | "hide_seen">>;
+        Insert: Omit<Profile, "created_at" | "hide_seen" | "preferences_prompt_dismissed"> & {
+          created_at?: string;
+          hide_seen?: boolean;
+          preferences_prompt_dismissed?: boolean;
+        };
+        Update: Partial<Pick<Profile, "display_name" | "hide_seen" | "preferences_prompt_dismissed">>;
         Relationships: [];
       };
       user_movies: {
