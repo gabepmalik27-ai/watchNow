@@ -139,6 +139,7 @@ Items marked ⚠ conflict with the current phase's scope or rules above; update 
 - [x] **Endless rows** (feedback): Home's rows, For You's "More Picks" and Rate's "have you seen these?" keep loading as they're scrolled, instead of a "See all" button
 - [x] **Rewatch list** (feedback): seen movies can go on a separate rewatch list (For You → Rewatch; "Add to rewatch list" in the movie dialog). Migration 0008 drops the "watched never on the watchlist" CHECK.
 - [x] **Settings page** (feedback): `/settings` from the account menu: edit display name, and "Movies you've already seen: Show them / Hide them" (hides seen movies on Home's rows and in Search browsing; `profiles.hide_seen`, migration 0008)
+- [x] **Richer Recommend choices** (feedback): pick several movie lengths (any of them fits, e.g. under 90 or 90–120) and mix moods; five new moods (Romantic, Scary, Emotional, Magical, Inspired) alongside Funny, Exciting and Relaxing
 - [ ] **Onboarding right after sign-up** (demo feedback): prompt 5–10 ratings so every new account starts building a profile. Same work as Grant's task 2.
 - [ ] ⚠ **Friends page** (demo feedback): add friends, see what they've watched and how they rated it. Reads another user's data, which is out of scope now; needs friend-request consent and RLS policies.
 - [ ] ⚠ **Watch together** (demo feedback): temporarily connect two or more profiles for one combined recommendation. Builds on Gabriel's task 3 ("Tonight" group sync); same cross-user scope issue as Friends.

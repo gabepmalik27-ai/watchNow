@@ -105,6 +105,17 @@ describe("pickRecommendArt", () => {
     expect(ids(art.rating["7+"])).toEqual([6]);
   });
 
+  it("needs one of the rule's keywords when it lists some (Emotional)", () => {
+    const art = pickRecommendArt(
+      [
+        movie(1, { genres: ["Drama"], keywords: [], vote_count: 9000 }),
+        movie(2, { genres: ["Drama"], keywords: ["Grief"], vote_count: 100 }),
+      ],
+      DAY,
+    );
+    expect(ids(art.mood.Emotional)).toEqual([2]);
+  });
+
   it("leaves an option empty when nothing fits", () => {
     expect(pickRecommendArt([], DAY).mood.Funny).toEqual([]);
   });

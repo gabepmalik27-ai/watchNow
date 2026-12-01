@@ -280,7 +280,16 @@ export const RECOMMEND_MAX_RESULTS = 30;
 
 // ─── Context (context.ts) ───────────────────────────────────────────────────
 
-export const MOODS = ["Funny", "Exciting", "Relaxing"] as const;
+export const MOODS = [
+  "Funny",
+  "Exciting",
+  "Relaxing",
+  "Romantic",
+  "Scary",
+  "Emotional",
+  "Magical",
+  "Inspired",
+] as const;
 export type Mood = (typeof MOODS)[number];
 export const EXPERIENCES = ["Easy", "Engaging", "Intense"] as const;
 export type Experience = (typeof EXPERIENCES)[number];
@@ -310,6 +319,33 @@ export const MOOD_PROFILES: Readonly<Record<Mood, ContextProfile>> = {
     genres: ["Comedy", "Family", "Animation", "Romance", "Documentary"],
     keywords: ["feel-good", "friendship", "road trip"],
     penalize: ["Horror", "War", "Thriller"],
+  },
+  // The keyword lists below lean on TMDB's tone keywords ("romantic",
+  // "whimsical", "melancholy", "inspirational"), which most of the pool has.
+  Romantic: {
+    genres: ["Romance"],
+    keywords: ["romantic", "love", "first love", "love triangle", "wedding", "loving"],
+    penalize: ["Horror", "War"],
+  },
+  Scary: {
+    genres: ["Horror", "Thriller"],
+    keywords: ["supernatural", "haunted house", "ghost", "slasher", "possession", "demon", "zombie", "monster"],
+    penalize: ["Family", "Animation", "Comedy"],
+  },
+  Emotional: {
+    genres: ["Drama"],
+    keywords: ["tragedy", "grief", "loss of loved one", "terminal illness", "melancholy"],
+    penalize: ["Action", "Horror", "Crime"],
+  },
+  Magical: {
+    genres: ["Fantasy"],
+    keywords: ["magic", "fairy tale", "dragon", "wizard", "witch", "mythology", "fantasy world", "whimsical"],
+    penalize: ["Horror", "Science Fiction"],
+  },
+  Inspired: {
+    genres: ["History", "Documentary", "Music"],
+    keywords: ["based on true story", "biography", "sports", "underdog", "inspirational", "hopeful", "admiring"],
+    penalize: ["Horror", "War"],
   },
 };
 

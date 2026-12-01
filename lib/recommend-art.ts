@@ -64,6 +64,8 @@ type ArtRule = {
   anyOf: readonly string[];
   /** ...and none of these. */
   noneOf: readonly string[];
+  /** When set, the movie also needs one of these TMDB keywords (lowercase). */
+  keywords?: readonly string[];
 };
 
 /** Mood, experience and time art must be at least this well rated, so tiles show iconic films. */
@@ -73,6 +75,19 @@ const MOOD_ART: Readonly<Record<Mood, ArtRule>> = {
   Funny: { anyOf: ["Comedy"], noneOf: ["Animation", "Horror", "Drama"] },
   Exciting: { anyOf: ["Action"], noneOf: ["Animation", "Comedy"] },
   Relaxing: { anyOf: ["Animation", "Family"], noneOf: ["Horror", "War", "Thriller"] },
+  Romantic: { anyOf: ["Romance"], noneOf: ["Animation", "Horror", "War", "Action"] },
+  Scary: { anyOf: ["Horror"], noneOf: ["Animation", "Comedy"] },
+  Emotional: {
+    anyOf: ["Drama"],
+    noneOf: ["Animation", "Action", "Comedy", "Horror", "Science Fiction", "Fantasy", "War", "Crime"],
+    keywords: ["tragedy", "grief", "loss of loved one", "terminal illness", "melancholy"],
+  },
+  Magical: { anyOf: ["Fantasy"], noneOf: ["Animation", "Horror", "Comedy"] },
+  Inspired: {
+    anyOf: ["History", "Drama", "Music"],
+    noneOf: ["Animation", "War", "Horror", "Crime"],
+    keywords: ["based on true story", "biography", "sports", "underdog", "inspirational"],
+  },
 };
 
 const EXPERIENCE_ART: Readonly<Record<Experience, ArtRule>> = {
@@ -82,7 +97,9 @@ const EXPERIENCE_ART: Readonly<Record<Experience, ArtRule>> = {
 };
 
 const fitsRule = (movie: RecMovie, rule: ArtRule) =>
-  movie.genres.some((g) => rule.anyOf.includes(g)) && !movie.genres.some((g) => rule.noneOf.includes(g));
+  movie.genres.some((g) => rule.anyOf.includes(g)) &&
+  !movie.genres.some((g) => rule.noneOf.includes(g)) &&
+  (rule.keywords === undefined || movie.keywords.some((k) => rule.keywords?.includes(k.toLowerCase())));
 
 const wellRated = (movie: RecMovie) => movie.vote_average !== null && movie.vote_average >= ART_MIN_AVERAGE;
 
