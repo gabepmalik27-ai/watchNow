@@ -129,10 +129,18 @@ This is the only task list; do not create a separate one. When a teammate asks w
 - [ ] 1. Lessons-learned prep, written in your own words
 - [ ] 2. Be able to explain your own area cold during the demo
 
-### After the presentation
+### Backlog (after the presentation, incl. class demo feedback)
 
-- Catalog expansion (vote-count measurements, stratified seeding, niche-film pool, import on search miss)
-- Weekly auto-refresh via GitHub Actions
-- Store all directors per movie
-- LLM-generated mood tags
-- Documentary-lover evaluation persona
+Items marked ⚠ conflict with the current phase's scope or rules above; update those rules before building them.
+
+- [x] **Rotating stills on Recommend tiles** (demo feedback): each choice tile cross-fades between several fitting movie stills, at staggered intervals, with a new set each day
+- [ ] **Onboarding right after sign-up** (demo feedback): prompt 5–10 ratings so every new account starts building a profile. Same work as Grant's task 2.
+- [ ] ⚠ **Friends page** (demo feedback): add friends, see what they've watched and how they rated it. Reads another user's data, which is out of scope now; needs friend-request consent and RLS policies.
+- [ ] ⚠ **Watch together** (demo feedback): temporarily connect two or more profiles for one combined recommendation. Builds on Gabriel's task 3 ("Tonight" group sync); same cross-user scope issue as Friends.
+- [ ] ⚠ **Email confirmation on sign-up** (demo feedback): reverses Gabriel's task 5 ("Confirm email" off), which existed only for the demo
+- [ ] ⚠ **Weekly catalog refresh** (demo feedback + earlier plan): pull new releases and refresh ratings and where-to-watch once a week, e.g. via GitHub Actions. CI is out of scope now.
+- [ ] **TV shows** (demo feedback): long term only, not planned yet
+- [ ] Catalog expansion (vote-count measurements, stratified seeding, niche-film pool, import on search miss)
+- [ ] Store all directors per movie
+- [ ] LLM-generated mood tags
+- [ ] Documentary-lover evaluation persona
