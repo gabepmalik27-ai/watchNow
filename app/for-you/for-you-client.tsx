@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FeaturedPick } from "@/components/movie/FeaturedPick";
 import { MovieDetailButton } from "@/components/movie/MovieDetailButton";
@@ -11,6 +11,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { DiagnosticsPanel } from "@/components/ui/DiagnosticsPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PersonalizePrompt } from "@/components/ui/PersonalizePrompt";
+import { PreferencesPrompt } from "@/components/ui/PreferencesPrompt";
 import { RatingControl } from "@/components/ui/RatingControl";
 import { StatCard, StatIcon } from "@/components/ui/StatCard";
 import { Tabs, type TabItem } from "@/components/ui/Tabs";
@@ -45,11 +46,21 @@ type ForYouClientProps = {
   recommendations: RecommendedMovie[];
   /** More pages follow (/api/recommend?page=1, …) as "More Picks" is scrolled. */
   hasMore: boolean;
+  /** The user has saved at least one preference (hides the preferences prompt). */
+  hasPreferences: boolean;
+  /** ?tab= (e.g. the prompt's /for-you?tab=preferences link); unknown ids fall back to Overview. */
+  initialTab: string | null;
   /** ?debug=1: the full response, for the diagnostics panel. */
   debug: RecommendationResponse | null;
 };
 
-export function ForYouClient({ recommendations: firstPage, hasMore, debug }: ForYouClientProps) {
+export function ForYouClient({
+  recommendations: firstPage,
+  hasMore,
+  hasPreferences,
+  initialTab,
+  debug,
+}: ForYouClientProps) {
   const router = useRouter();
   const { displayName } = useAuth();
   const {
@@ -62,7 +73,24 @@ export function ForYouClient({ recommendations: firstPage, hasMore, debug }: For
     averageRating,
     loaded,
   } = useUserState();
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(
+    TABS.some((tab) => tab.id === initialTab) ? (initialTab as string) : "overview",
+  );
+  // A link to another tab while For You is already open (e.g. Home's prompt, then back/forward).
+  useEffect(() => {
+    if (initialTab && TABS.some((tab) => tab.id === initialTab)) setActiveTab(initialTab);
+  }, [initialTab]);
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  /** The preferences prompt's button: switch tabs and put focus on the Preferences tab. */
+  function openPreferences() {
+    setActiveTab("preferences");
+    requestAnimationFrame(() => {
+      const tab = tabsRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      tab?.focus();
+      tab?.scrollIntoView({ block: "nearest" });
+    });
+  }
   const { items: recommendations, ...endless } = useEndlessRecommendations({ results: firstPage, hasMore });
 
   // Drop anything touched since the server scored the list, so a rating made
@@ -151,11 +179,14 @@ export function ForYouClient({ recommendations: firstPage, hasMore, debug }: For
           />
         </div>
 
-        <Tabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} />
+        <div ref={tabsRef}>
+          <Tabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} />
+        </div>
 
         {activeTab === "overview" ? (
           <div className="flex flex-col gap-10">
             {loaded ? <PersonalizePrompt ratedCount={ratedCount} /> : null}
+            <PreferencesPrompt hasPreferences={hasPreferences} onOpen={openPreferences} />
             {debug ? (
               <DiagnosticsPanel
                 diagnostics={debug.diagnostics}
