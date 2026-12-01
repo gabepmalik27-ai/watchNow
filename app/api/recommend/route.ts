@@ -8,6 +8,7 @@ import {
   DISCOVERY_MAX,
   DISCOVERY_MIN,
   EXPERIENCES,
+  FOR_YOU_MAX_PAGE,
   MIN_RATINGS,
   MOODS,
   RECOMMEND_MAX_RESULTS,
@@ -17,10 +18,18 @@ import {
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
-/** GET /api/recommend → the signed-in user's For You list (Home row). */
-export async function GET() {
+/**
+ * GET /api/recommend?page=N → one page of the signed-in user's endless For
+ * You list, with hasMore (Home's row and For You's "More Picks"). page is
+ * optional, 0 to FOR_YOU_MAX_PAGE (default 0).
+ */
+export async function GET(request: NextRequest) {
+  const page = Number(request.nextUrl.searchParams.get("page") ?? "0");
+  if (!Number.isInteger(page) || page < 0 || page > FOR_YOU_MAX_PAGE) {
+    return badRequest(`page must be an integer from 0 to ${FOR_YOU_MAX_PAGE}`);
+  }
   try {
-    const result = await getForYouRecommendations();
+    const result = await getForYouRecommendations(page);
     if (!result) return unauthorized();
     return NextResponse.json(result, { headers: NO_STORE });
   } catch {

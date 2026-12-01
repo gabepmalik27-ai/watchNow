@@ -1,20 +1,20 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { EndlessCatalogRow } from "@/components/movie/EndlessCatalogRow";
 import { MovieRow } from "@/components/movie/MovieRow";
 import { PosterButton } from "@/components/movie/PosterButton";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useMovieDetail } from "@/lib/movie-detail";
-import { getRateCandidates } from "@/lib/rate-candidates";
+import { BROWSE_PAGE_SIZE } from "@/lib/browse";
+import { isRateCandidate } from "@/lib/rate-candidates";
 import { useMovieSearch } from "@/lib/use-movie-search";
 import { useMoviesByIds } from "@/lib/use-movies-by-ids";
 import { useUserState } from "@/lib/user-state";
 import type { CatalogMovie } from "@/types/movie";
 
-/** Keeps the "have you seen these?" row to a scrollable length. */
-const CANDIDATE_ROW_SIZE = 40;
 
 /** A TMDB id as it may appear in ?movie= (same rule as /api/movies). */
 const MOVIE_ID_PATTERN = /^[1-9]\d{0,9}$/;
@@ -68,7 +68,9 @@ export function RateClient({ pool }: RateClientProps) {
     userMovies.filter((um) => um.on_watchlist && !um.watched).map((um) => um.movie_id),
     pool,
   );
-  const candidates = getRateCandidates(pool, userMovies).slice(0, CANDIDATE_ROW_SIZE);
+  // "Have you seen these?" starts with the pool's first browse page (most
+  // votes first) and keeps going from /api/browse?sort=familiar as it's scrolled.
+  const firstCandidates = useMemo(() => pool.slice(0, BROWSE_PAGE_SIZE), [pool]);
   // Array order is oldest -> newest touched, so reverse for most recent first.
   const { movies: recentlyRated } = useMoviesByIds(
     userMovies
@@ -143,9 +145,13 @@ export function RateClient({ pool }: RateClientProps) {
                 renderItem={renderPoster}
               />
             ) : null}
-            <MovieRow
+            <EndlessCatalogRow
               title="Recommended — have you seen these?"
-              movies={candidates}
+              initial={firstCandidates}
+              genre={null}
+              sort="familiar"
+              firstPage={1}
+              filter={(movie) => isRateCandidate(getUserMovie(movie.id))}
               renderItem={renderPoster}
             />
             {recentlyRated.length > 0 ? (

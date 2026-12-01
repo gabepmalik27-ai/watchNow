@@ -28,7 +28,7 @@ type SearchClientProps = {
   genres: string[];
   /** The ?q= the page was rendered with (from the header search or a shared link). */
   initialQuery: string;
-  /** ?genre= from a browse link (Home's "See all"); null when absent or unknown. */
+  /** ?genre= from a browse link (e.g. /search?genre=Comedy); null when absent or unknown. */
   initialGenre: string | null;
   /** ?sort= from a browse link; null when absent. */
   initialSort: BrowseSort | null;

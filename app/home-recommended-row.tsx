@@ -8,12 +8,13 @@ import { PersonalizePrompt } from "@/components/ui/PersonalizePrompt";
 import { useAuth } from "@/lib/auth";
 import { stillRecommendable } from "@/lib/user-movie-rules";
 import { useUserState } from "@/lib/user-state";
-import type { RecommendationResponse } from "@/lib/recommender";
+import type { ForYouResponse } from "@/lib/recommender";
+import { useEndlessRecommendations } from "@/lib/use-endless";
 
 export type HomeRecommendationsState =
   | { status: "signed-out" }
   | { status: "loading" }
-  | { status: "ready"; data: RecommendationResponse }
+  | { status: "ready"; data: ForYouResponse }
   | { status: "error" };
 
 /**
@@ -33,7 +34,7 @@ export function useHomeRecommendations(): HomeRecommendationsState {
     fetch("/api/recommend")
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await res.json()) as RecommendationResponse;
+        return (await res.json()) as ForYouResponse;
       })
       .then((data) => {
         if (!cancelled) setState({ status: "ready", data });
@@ -61,10 +62,12 @@ export function HomeRecommendedRow({ state }: { state: HomeRecommendationsState 
   return <ReadyRow data={state.data} />;
 }
 
-function ReadyRow({ data }: { data: RecommendationResponse }) {
+function ReadyRow({ data }: { data: ForYouResponse }) {
   const { getUserMovie } = useUserState();
+  // Keeps going as it's scrolled: /api/recommend?page=1, 2, …
+  const { items, ...endless } = useEndlessRecommendations(data);
   // Drop anything rated, watched or watchlisted since the list was scored, right away.
-  const results = data.results.filter(({ movie }) => stillRecommendable(getUserMovie(movie.id)));
+  const results = items.filter(({ movie }) => stillRecommendable(getUserMovie(movie.id)));
   if (results.length === 0) return null;
 
   const reasons = new Map(results.map((r) => [r.movie.id, r.reason]));
@@ -75,6 +78,7 @@ function ReadyRow({ data }: { data: RecommendationResponse }) {
         title="Recommended for you"
         movies={results.map((r) => r.movie)}
         renderItem={(movie) => <RecommendationCard movie={movie} reason={reasons.get(movie.id) ?? ""} />}
+        endless={endless}
       />
     </div>
   );

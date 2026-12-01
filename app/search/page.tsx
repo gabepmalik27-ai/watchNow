@@ -18,7 +18,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   const initialQuery = first(q)?.slice(0, MAX_QUERY_LENGTH) ?? "";
   const genres = await getGenres();
-  // Browse links from Home ("See all"): /search?genre=Comedy, /search?sort=new. Unknown values are ignored.
+  // Browse links: /search?genre=Comedy, /search?sort=new. Unknown values are ignored.
   const initialGenre = genres.find((g) => g === first(genre)) ?? null;
   const initialSort = parseBrowseSort(first(sort));
   return (
