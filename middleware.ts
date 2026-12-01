@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
 
 /** Routes that need a signed-in user. Home and Search stay public. */
-const PROTECTED_PATHS = ["/rate", "/recommend", "/for-you"];
+const PROTECTED_PATHS = ["/rate", "/recommend", "/for-you", "/settings"];
 
 function isProtected(pathname: string): boolean {
   return PROTECTED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

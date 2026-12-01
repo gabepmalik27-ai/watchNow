@@ -25,8 +25,8 @@ export type Database = {
       };
       profiles: {
         Row: Profile;
-        Insert: Omit<Profile, "created_at"> & { created_at?: string };
-        Update: Partial<Pick<Profile, "display_name">>;
+        Insert: Omit<Profile, "created_at" | "hide_seen"> & { created_at?: string; hide_seen?: boolean };
+        Update: Partial<Pick<Profile, "display_name" | "hide_seen">>;
         Relationships: [];
       };
       user_movies: {

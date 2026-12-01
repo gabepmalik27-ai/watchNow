@@ -5,6 +5,7 @@ import { MovieRow } from "@/components/movie/MovieRow";
 import type { RowSort } from "@/lib/browse";
 import { fetchBrowsePage } from "@/lib/use-browse";
 import { useEndless } from "@/lib/use-endless";
+import { useSeenFilter } from "@/lib/use-hide-seen";
 import type { CatalogMovie } from "@/types/movie";
 
 type EndlessCatalogRowProps = {
@@ -21,6 +22,8 @@ type EndlessCatalogRowProps = {
   firstPage?: number;
   /** Hide some movies (e.g. Rate leaves out ones already watched). */
   filter?: (movie: CatalogMovie) => boolean;
+  /** Follow Settings → "Movies you've already seen" (Home's rows). */
+  respectHideSeen?: boolean;
   renderItem?: (movie: CatalogMovie) => ReactNode;
 };
 
@@ -38,8 +41,10 @@ export function EndlessCatalogRow({
   sort,
   firstPage = 0,
   filter,
+  respectHideSeen = false,
   renderItem,
 }: EndlessCatalogRowProps) {
+  const notHiddenAsSeen = useSeenFilter();
   const { items, ...endless } = useEndless({
     initial,
     firstPage,
@@ -49,6 +54,9 @@ export function EndlessCatalogRow({
     },
     idOf: movieId,
   });
-  const movies = filter ? items.filter(filter) : items;
+  // The row loads more by itself when filtering leaves it short (MovieRow).
+  const movies = items.filter(
+    (movie) => (!filter || filter(movie)) && (!respectHideSeen || notHiddenAsSeen(movie)),
+  );
   return <MovieRow title={title} movies={movies} renderItem={renderItem} endless={endless} />;
 }

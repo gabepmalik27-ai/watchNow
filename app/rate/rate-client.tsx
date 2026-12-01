@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { useMovieDetail } from "@/lib/movie-detail";
 import { BROWSE_PAGE_SIZE } from "@/lib/browse";
 import { isRateCandidate } from "@/lib/rate-candidates";
+import { isOnWatchlist } from "@/lib/user-movie-rules";
 import { useMovieSearch } from "@/lib/use-movie-search";
 import { useMoviesByIds } from "@/lib/use-movies-by-ids";
 import { useUserState } from "@/lib/user-state";
@@ -65,7 +66,7 @@ export function RateClient({ pool }: RateClientProps) {
   // Rated or watchlisted movies may be outside the pool (e.g. found via
   // search); useMoviesByIds fetches those from /api/movies.
   const { movies: watchlist } = useMoviesByIds(
-    userMovies.filter((um) => um.on_watchlist && !um.watched).map((um) => um.movie_id),
+    userMovies.filter(isOnWatchlist).map((um) => um.movie_id),
     pool,
   );
   // "Have you seen these?" starts with the pool's first browse page (most

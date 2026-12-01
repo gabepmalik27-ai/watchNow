@@ -1,6 +1,7 @@
 import { PosterBlock } from "@/components/movie/PosterBlock";
 import { cx } from "@/lib/cx";
 import { formatUserRating, ratingLabel } from "@/lib/rating-scale";
+import { isOnRewatchList } from "@/lib/user-movie-rules";
 import type { CatalogMovie, UserMovie } from "@/types/movie";
 
 type PosterButtonProps = {
@@ -13,6 +14,7 @@ type PosterButtonProps = {
 export function PosterButton({ movie, userMovie, onOpen, className }: PosterButtonProps) {
   const rating = userMovie?.rating ?? null;
   const watched = userMovie?.watched ?? false;
+  const rewatch = isOnRewatchList(userMovie);
 
   return (
     <button
@@ -34,6 +36,11 @@ export function PosterButton({ movie, userMovie, onOpen, className }: PosterButt
         ) : watched ? (
           <span className="absolute right-2 top-2 rounded-full bg-midnight/80 px-2 py-0.5 text-xs font-semibold text-text">
             Watched
+          </span>
+        ) : null}
+        {rewatch ? (
+          <span className="absolute left-2 top-2 rounded-full bg-midnight/80 px-2 py-0.5 text-xs font-semibold text-text">
+            Rewatch
           </span>
         ) : null}
       </div>

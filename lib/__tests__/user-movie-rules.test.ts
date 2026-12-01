@@ -6,6 +6,9 @@ import {
   applyToggleWatched,
   applyToggleWatchlist,
   emptyUserMovie,
+  isOnRewatchList,
+  isOnWatchlist,
+  isSeen,
   stillRecommendable,
 } from "@/lib/user-movie-rules";
 import type { UserMovie } from "@/types/movie";
@@ -13,15 +16,13 @@ import type { UserMovie } from "@/types/movie";
 const ID = 27205;
 const row = (patch: Partial<UserMovie>): UserMovie => ({ ...emptyUserMovie(ID), ...patch });
 
-/** The database CHECKs: a watched movie is never on the watchlist; a rated movie is always watched. */
-const watchlistInvariant = (m: UserMovie) => !(m.watched && m.on_watchlist);
+/** The database CHECK: a rated movie is always watched. */
 const ratedInvariant = (m: UserMovie) => !(m.rating !== null && !m.watched);
 
-describe("watched never stays on the watchlist", () => {
+describe("watching for the first time takes a movie off the watchlist", () => {
   it("rating a watchlisted movie marks it watched and removes it from the watchlist", () => {
     const next = applyRating(row({ on_watchlist: true }), ID, 9);
     expect(next).toMatchObject({ rating: 9, watched: true, on_watchlist: false });
-    expect(watchlistInvariant(next)).toBe(true);
   });
 
   it("rating a movie with no row creates a watched, rated row", () => {
@@ -33,9 +34,6 @@ describe("watched never stays on the watchlist", () => {
     expect(next).toMatchObject({ watched: true, on_watchlist: false });
   });
 
-  it("a watched movie can't be added to the watchlist", () => {
-    expect(applyToggleWatchlist(row({ watched: true }), ID)).toBeNull();
-  });
 
   it("an unwatched movie toggles on and off the watchlist", () => {
     const on = applyToggleWatchlist(undefined, ID);
@@ -43,6 +41,50 @@ describe("watched never stays on the watchlist", () => {
     expect(applyToggleWatchlist(on ?? undefined, ID)).toEqual(row({ on_watchlist: false }));
   });
 
+});
+
+describe("the rewatch list", () => {
+  it("a watched or rated movie toggles on and off the rewatch list", () => {
+    const on = applyToggleWatchlist(row({ watched: true, rating: 8 }), ID);
+    expect(on).toEqual(row({ watched: true, rating: 8, on_watchlist: true }));
+    expect(isOnRewatchList(on)).toBe(true);
+    expect(isOnWatchlist(on)).toBe(false);
+    expect(applyToggleWatchlist(on, ID)).toEqual(row({ watched: true, rating: 8 }));
+  });
+
+  it("re-rating keeps the rewatch entry", () => {
+    expect(applyRating(row({ watched: true, rating: 6, on_watchlist: true }), ID, 9)).toEqual(
+      row({ watched: true, rating: 9, on_watchlist: true }),
+    );
+  });
+
+  it("removing the rating keeps the rewatch entry", () => {
+    expect(applyRemoveRating(row({ watched: true, rating: 6, on_watchlist: true }))).toEqual(
+      row({ watched: true, on_watchlist: true }),
+    );
+  });
+
+  it("un-marking watched turns a rewatch entry into a watchlist entry", () => {
+    const next = applyToggleWatched(row({ watched: true, on_watchlist: true }), ID);
+    expect(next).toEqual(row({ on_watchlist: true }));
+    expect(isOnWatchlist(next ?? undefined)).toBe(true);
+  });
+
+  it("the list helpers split on watched", () => {
+    expect(isOnWatchlist(row({ on_watchlist: true }))).toBe(true);
+    expect(isOnRewatchList(row({ on_watchlist: true }))).toBe(false);
+    expect(isOnWatchlist(undefined)).toBe(false);
+    expect(isOnRewatchList(undefined)).toBe(false);
+  });
+});
+
+describe("isSeen", () => {
+  it("is watched (rated implies watched)", () => {
+    expect(isSeen(undefined)).toBe(false);
+    expect(isSeen(row({ on_watchlist: true }))).toBe(false);
+    expect(isSeen(row({ watched: true }))).toBe(true);
+    expect(isSeen(row({ watched: true, rating: 7 }))).toBe(true);
+  });
 });
 
 describe("a rated movie is always watched", () => {
@@ -71,14 +113,16 @@ describe("a rated movie is always watched", () => {
   });
 });
 
-describe("both invariants", () => {
-  it("every transition from every valid state keeps both invariants", () => {
+describe("the invariant", () => {
+  it("every transition from every valid state keeps a rated movie watched", () => {
     const states = [
       undefined,
       row({}),
       row({ on_watchlist: true }),
       row({ watched: true }),
+      row({ watched: true, on_watchlist: true }),
       row({ watched: true, rating: 5 }),
+      row({ watched: true, rating: 5, on_watchlist: true }),
     ];
     for (const state of states) {
       const results = [
@@ -90,7 +134,6 @@ describe("both invariants", () => {
       ];
       for (const result of results) {
         if (!result) continue;
-        expect(watchlistInvariant(result)).toBe(true);
         expect(ratedInvariant(result)).toBe(true);
       }
     }

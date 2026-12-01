@@ -82,6 +82,8 @@ export type UserPreferencesRow = UserPreferences & {
 export type Profile = {
   id: string; // auth.users id
   display_name: string;
+  /** Settings → "Movies you've already seen: Hide them" (migration 0008). */
+  hide_seen: boolean;
   created_at: string; // ISO timestamp
 };
 

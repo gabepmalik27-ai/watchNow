@@ -151,6 +151,16 @@ function AccountMenu({
             <p className="truncate text-sm font-semibold text-text">{name}</p>
             {email ? <p className="truncate text-xs text-muted">{email}</p> : null}
           </div>
+          <Link
+            href="/settings"
+            onClick={() => setOpen(false)}
+            className={cx(
+              "flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-text transition-colors hover:bg-panel",
+              FOCUS_RING,
+            )}
+          >
+            Settings
+          </Link>
           <button
             type="button"
             disabled={signingOut}

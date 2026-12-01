@@ -7,6 +7,7 @@ import { MovieDetailButton } from "@/components/movie/MovieDetailButton";
 import { PosterBlock } from "@/components/movie/PosterBlock";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { HideSeenNote } from "@/components/ui/HideSeenNote";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -15,6 +16,7 @@ import { formatMatchHint, formatMovieMeta } from "@/lib/format";
 import { formatAudienceRating } from "@/lib/rating-scale";
 import { genreForQuery } from "@/lib/genre-words";
 import { useBrowse, type BrowseState } from "@/lib/use-browse";
+import { useSeenFilter } from "@/lib/use-hide-seen";
 import { useMovieSearch } from "@/lib/use-movie-search";
 
 /** Posters in the "Animation movies" section above title matches. */
@@ -280,19 +282,22 @@ type BrowseResultsProps = {
 
 /** Browse mode: a genre (or everything) in pages of BROWSE_PAGE_SIZE, with a sort. */
 function BrowseResults({ genre, sort, onSort, browse }: BrowseResultsProps) {
+  // Settings → "Hide them": seen movies drop out of the grid (typed search is never filtered).
+  const notHiddenAsSeen = useSeenFilter();
+  const movies = browse.movies.filter(notHiddenAsSeen);
   const gridRef = useRef<HTMLDivElement>(null);
   /** Index of the first card "Show more" is loading, so focus can move to it. */
   const focusFrom = useRef<number | null>(null);
 
   useEffect(() => {
     const from = focusFrom.current;
-    if (from === null || browse.movies.length <= from) return;
+    if (from === null || movies.length <= from) return;
     focusFrom.current = null;
     gridRef.current?.querySelector<HTMLElement>(`[data-browse-index="${from}"] button`)?.focus();
-  }, [browse.movies.length]);
+  }, [movies.length]);
 
   function showMore() {
-    focusFrom.current = browse.movies.length;
+    focusFrom.current = movies.length;
     browse.loadMore();
   }
 
@@ -305,6 +310,7 @@ function BrowseResults({ genre, sort, onSort, browse }: BrowseResultsProps) {
           {title}
           <span className="text-base font-medium text-muted">· {BROWSE_SORT_LABELS[sort]}</span>
         </h2>
+        <HideSeenNote />
         <div className="flex flex-wrap gap-2" role="group" aria-label="Sort by">
           {BROWSE_SORTS.map((option) => (
             <FilterChip
@@ -331,12 +337,12 @@ function BrowseResults({ genre, sort, onSort, browse }: BrowseResultsProps) {
             </div>
           ))}
         </div>
-      ) : browse.movies.length === 0 ? (
+      ) : movies.length === 0 && !browse.hasMore ? (
         <EmptyState title={`No ${title} movies to show`} description="Try another sort or genre." />
       ) : (
         <>
           <div ref={gridRef} className="grid grid-cols-2 gap-4 tablet:grid-cols-3 desktop:grid-cols-5">
-            {browse.movies.map((movie, i) => (
+            {movies.map((movie, i) => (
               <div key={movie.id} data-browse-index={i}>
                 <MovieCard movie={movie} />
               </div>
@@ -352,7 +358,7 @@ function BrowseResults({ genre, sort, onSort, browse }: BrowseResultsProps) {
               {browse.loadingMore ? "Loading…" : "Show more"}
             </button>
           ) : (
-            <p className="self-center text-sm text-muted">That&rsquo;s all {browse.movies.length} movies.</p>
+            <p className="self-center text-sm text-muted">That&rsquo;s all {movies.length} movies.</p>
           )}
         </>
       )}
