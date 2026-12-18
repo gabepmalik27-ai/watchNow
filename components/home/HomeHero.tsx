@@ -6,6 +6,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { TryDemoButton } from "@/components/ui/TryDemoButton";
 import { cx } from "@/lib/cx";
 import { useMovieDetail } from "@/lib/movie-detail";
 import { tmdbImageLoader } from "@/lib/tmdb-image";
@@ -154,6 +155,11 @@ export function HomeHero({ slides: initialSlides, label }: HomeHeroProps) {
           <Link href="/rate" className={SECONDARY_CTA}>
             Rate Movies
           </Link>
+          {/* Signed-out only: a pre-filled guest account, so visitors see real recommendations. */}
+          <TryDemoButton
+            className={cx(SECONDARY_CTA, "border-electric disabled:cursor-wait disabled:opacity-70")}
+            errorClassName="max-w-xs rounded-xl bg-midnight/80 px-4 py-2 text-sm text-danger"
+          />
         </div>
       </div>
 
