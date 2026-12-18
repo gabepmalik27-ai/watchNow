@@ -6,6 +6,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { Panel } from "@/components/ui/Panel";
 import { Tabs, type TabItem } from "@/components/ui/Tabs";
 import { TextField } from "@/components/ui/TextField";
+import { TryDemoButton } from "@/components/ui/TryDemoButton";
 import { getSupabaseBrowser } from "@/lib/supabase-browser";
 
 type Mode = "sign-in" | "sign-up";
@@ -203,6 +204,18 @@ export function LoginClient({ next }: LoginClientProps) {
               {submitLabel}
             </button>
           </form>
+
+          <div className="flex flex-col gap-2 border-t border-border pt-6">
+            <p className="text-sm font-semibold text-text">Just looking around?</p>
+            <p className="text-sm text-muted">
+              Open a demo account that already has ratings, a watchlist and preferences, so you can
+              see the recommendations right away. No email needed.
+            </p>
+            <TryDemoButton
+              next={next === "/" ? "/for-you" : next}
+              className="mt-2 min-h-11 w-full rounded-full border border-electric px-6 text-sm font-semibold text-text transition-colors hover:bg-raised disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+            />
+          </div>
         </Panel>
       </PageContainer>
     </main>

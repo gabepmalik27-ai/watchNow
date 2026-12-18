@@ -53,6 +53,16 @@ All matching and ranking is one Postgres function, `search_catalog` (`supabase/m
 
 `npm run check-search` runs the acceptance cases against the live catalog with the anon key. **Run migrations 0005 and 0006 in the Supabase SQL editor before deploying**, or search will fail (0006 keeps it under the anon statement timeout at catalog sizes past ~5,000).
 
+## Try the demo
+
+Signed-out visitors see a **Try the demo** button on Home and on the sign-in page. It signs them into their own guest account (Supabase anonymous sign-in, anon key only) and fills it, through RLS, with the profile in `lib/demo-account.ts`: 18 ratings, a watched-but-unrated movie, a watchlist and stated preferences. Each visitor gets a separate account, so nobody overwrites anyone else's demo.
+
+**Requires "Allow anonymous sign-ins" to be on** in Supabase → Authentication → Sign In / Providers. Without it the button shows "The demo isn't available right now." Guest accounts pile up over time; to clear ones older than a week, run in the SQL editor (their rows go with them via `on delete cascade`):
+
+```sql
+delete from auth.users where is_anonymous and created_at < now() - interval '7 days';
+```
+
 ## Import on search miss
 
 If a search of 3+ characters finds nothing, or only typo guesses, `/api/search` asks TMDB (`lib/catalog-admin.ts`), saves up to 5 films with 20+ votes to `public.movies` permanently, and returns them in the same response. It has a 4 second budget and never fails the search. A query that imports nothing is remembered for 10 minutes, and identical concurrent requests share one TMDB call; both caches are per serverless instance and best-effort. Responses where an import was attempted are `no-store` and carry `x-watchnow-imported: <n>`. This is the only app code that uses `SUPABASE_SERVICE_ROLE_KEY`, so **Vercel needs both `SUPABASE_SERVICE_ROLE_KEY` and `TMDB_READ_TOKEN` as server-only environment variables** (Production and Preview).
