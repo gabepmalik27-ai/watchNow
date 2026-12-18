@@ -1,94 +1,73 @@
 # WatchNow
 
-A movie discovery and recommendation web app built for CSC 371 at Wake
-Forest. WatchNow helps you discover, rate, and decide what to watch —
-you don't watch movies inside the app itself.
+**Rate the movies you've seen, and WatchNow tells you what to watch next and where to stream it.**
 
-## Current phase: Data (Supabase + TMDB catalog)
+### [▶ Open the live app](https://watch-now-blush.vercel.app/)
 
-All five routes read a real movie catalog: a Supabase `movies` table
-(`supabase/migrations/0001_movies.sql`) seeded from TMDB by
-`npm run seed` (`scripts/seed-movies.ts`). Pages query it only through
-`lib/catalog.ts`; posters load from TMDB's image CDN. Ratings, watched
-state and the watchlist are still in-memory session state
-(`lib/user-state.tsx`, no persistence — a refresh resets it).
+No sign-up needed: click **Try the demo** for a guest account that already has ratings and preferences, so you see real recommendations right away.
 
-There is intentionally no authentication and no real recommendation logic
-yet. See `CLAUDE.md` for the full list of what's in and out of scope for
-this phase, plus the design tokens and hard rules the UI follows.
+Built by a three-person team, starting as a CSC 371 project at Wake Forest University.
 
-## Specs
+---
 
-- `CLAUDE.md` — project guardrails: scope, design tokens, responsive
-  rules, accessibility requirements.
-- `docs/design-spec.pdf` — the visual design specification (page-by-page
-  mockups for every view).
+## What it does
 
-## Running locally
+- **For You**: a personal list of recommendations, each with a reason (for example, "Because you loved Inception: heist, dreams"), plus stats on your taste, your watchlist and a rewatch list.
+- **Recommend**: answer a few questions about tonight (mood, length, how intense, how adventurous) and get one pick plus alternatives.
+- **Rate**: quick 1–10 ratings. You can mark a movie as watched without rating it, or add it to your watchlist.
+- **Search**: find movies by title, director or actor, even with typos ("amelie" finds Amélie), or browse by genre. A movie that isn't in the catalog yet is fetched and added on the spot.
+- **Where to watch**: every movie links out to the streaming services that have it.
+- **Preferences**: tell it the genres, directors, actors and kinds of movies you like or want to skip.
 
-Requires Node 20+.
+WatchNow doesn't play movies. It helps you decide, then sends you to where the movie is.
+
+## How the recommendations work
+
+The recommender is **content-based**: it looks at what the movies you rated highly have in common (genres, keywords, director, cast) and scores about 22,000 movies by how much they share with them. It also weighs the preferences you state, each movie's quality, and how mainstream or niche your taste runs.
+
+- **No AI model and no other users' data.** Every recommendation comes from your own ratings, and the same inputs always give the same results.
+- **Explainable.** Each pick comes with the reason it was chosen.
+- **Tested.** The scoring is written as small, pure functions with unit tests, and an offline evaluation runs test personas against the real catalog to catch regressions.
+
+The full write-up, with the formulas, is in [docs/RECOMMENDER.md](docs/RECOMMENDER.md).
+
+## Built with
+
+| | |
+|---|---|
+| **App** | Next.js 15 (App Router), React 19, TypeScript (strict), Tailwind CSS v4 |
+| **Data and accounts** | Supabase (Postgres and Auth), with row-level security on every user table |
+| **Movie data** | TMDB API for movie details, posters and where-to-watch |
+| **Testing** | Vitest |
+| **Hosting** | Vercel |
+
+A few things worth a look in the code:
+
+- [`lib/recommender/`](lib/recommender/): the recommendation engine, with every weight and threshold named in one constants file.
+- [`supabase/migrations/0005_search.sql`](supabase/migrations/0005_search.sql): search ranking and typo tolerance done in a single Postgres function.
+- **Security:** users can only ever read and change their own data, enforced by the database rather than the app. Secret keys never reach the browser.
+- **Accessibility:** WCAG AA contrast, full keyboard navigation, reduced-motion support and text alternatives for every chart.
+
+## Team
+
+- [gabepmalik27-ai](https://github.com/gabepmalik27-ai)
+- [matthewj29-hills](https://github.com/matthewj29-hills)
+- [gdangles](https://github.com/gdangles)
+
+## Running it yourself
+
+You'll need Node 20+, a Supabase project and a TMDB API token.
 
 ```bash
 git clone https://github.com/gabepmalik27-ai/watchNow.git
 cd watchNow
 npm install
 cp .env.example .env.local   # then fill in the four values
-npm run check-env            # verifies names/format and connectivity
-npm run dev
+npm run dev                  # http://localhost:3000
 ```
 
-First-time database setup:
+Database setup, required Supabase settings, scripts and how the team works are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-1. Paste `supabase/migrations/0001_movies.sql` into the Supabase SQL editor
-   and run it.
-2. `npm run seed -- --limit 100` for a quick test, then `npm run seed` for
-   the full ~5,000-movie catalog. Reruns are safe (rows are upserted by id).
+## Attribution
 
-Open [http://localhost:3000](http://localhost:3000). The app is
-localhost-only for this phase — there's no deployment or CI yet.
-
-## Search
-
-All matching and ranking is one Postgres function, `search_catalog` (`supabase/migrations/0005_search.sql`, reading normalized columns precomputed by `0006_search_precompute.sql`), called through `supabase.rpc` by `lib/catalog.ts`. Titles, directors and cast are normalized (lowercase, accents and punctuation dropped, so "amelie" finds Amélie and "spider man" finds Spider-Man). A movie takes its best tier: exact title, title prefix, title word-start, title contains (3+ characters only), director word-start, cast word-start. Ties break on vote count. People searches return their movies with a "Directed by" / "Stars" hint. Only when nothing matches does a trigram-similarity fallback (threshold 0.3) offer close matches for typos.
-
-`npm run check-search` runs the acceptance cases against the live catalog with the anon key. **Run migrations 0005 and 0006 in the Supabase SQL editor before deploying**, or search will fail (0006 keeps it under the anon statement timeout at catalog sizes past ~5,000).
-
-## Try the demo
-
-Signed-out visitors see a **Try the demo** button on Home and on the sign-in page. It signs them into their own guest account (Supabase anonymous sign-in, anon key only) and fills it, through RLS, with the profile in `lib/demo-account.ts`: 18 ratings, a watched-but-unrated movie, a watchlist and stated preferences. Each visitor gets a separate account, so nobody overwrites anyone else's demo.
-
-**Requires "Allow anonymous sign-ins" to be on** in Supabase → Authentication → Sign In / Providers. Without it the button shows "The demo isn't available right now." Guest accounts pile up over time; to clear ones older than a week, run in the SQL editor (their rows go with them via `on delete cascade`):
-
-```sql
-delete from auth.users where is_anonymous and created_at < now() - interval '7 days';
-```
-
-## Import on search miss
-
-If a search of 3+ characters finds nothing, or only typo guesses, `/api/search` asks TMDB (`lib/catalog-admin.ts`), saves up to 5 films with 20+ votes to `public.movies` permanently, and returns them in the same response. It has a 4 second budget and never fails the search. A query that imports nothing is remembered for 10 minutes, and identical concurrent requests share one TMDB call; both caches are per serverless instance and best-effort. Responses where an import was attempted are `no-store` and carry `x-watchnow-imported: <n>`. This is the only app code that uses `SUPABASE_SERVICE_ROLE_KEY`, so **Vercel needs both `SUPABASE_SERVICE_ROLE_KEY` and `TMDB_READ_TOKEN` as server-only environment variables** (Production and Preview).
-
-## Stack
-
-- Next.js 15 (App Router), TypeScript (strict), Tailwind CSS v4
-- Supabase Postgres (catalog, read through RLS with the anon key)
-- TMDB API (the seed script, and import on search miss) and TMDB image CDN (posters)
-- React Context for in-session user state — no `localStorage`
-
-## Team
-
-- [@gabepmalik27-ai](https://github.com/gabepmalik27-ai)
-- _teammate 2_
-- _teammate 3_
-
-## How we work
-
-- `main` is always working code. Nobody pushes to it directly.
-- Do your work on a branch: `git checkout -b your-name/what-youre-doing`
-- Push the branch and open a Pull Request.
-- One teammate reviews and approves, then merge.
-- Pull `main` before starting anything new: `git checkout main && git pull`
-
-## Secrets
-
-Never commit API keys. Put them in a `.env` file (already gitignored) and
-add the variable *names* to `.env.example` so everyone knows what they need.
+This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data comes from JustWatch via TMDB.
